@@ -1,0 +1,53 @@
+# Data: GBD COPD extract
+
+## File
+
+| | |
+|---|---|
+| File | `gbd_copd_v1.csv` (renamed from the IHME default `gbd-results.csv`; contents unchanged) |
+| Size | 1,006,137 bytes, 5,508 rows |
+| SHA-256 checksum | `C7B1CB2707ADFE0AC6DEAC7882F48F3177252678D77859C00E2D488DEB6EB4BB` |
+| Source | IHME GBD Results Tool, https://vizhub.healthdata.org/gbd-results/ |
+| GBD round | GBD 2023 (from the citation supplied with the download) |
+| Download date | ____________ (the file's timestamp is 2026-11-05; please confirm) |
+| Downloaded by | ____________ |
+| Results Tool permalink | ____________ (optional: the Tool's link to this exact query) |
+
+The checksum lets you confirm the file hasn't changed. In PowerShell, run
+`Get-FileHash data\gbd_copd_v1.csv` and compare the result with the value above.
+
+## Selections (as seen in the file)
+
+| Field | Values |
+|---|---|
+| Measure | Deaths; DALYs (Disability-Adjusted Life Years); Prevalence |
+| Metric | Number; Rate |
+| Cause | Chronic obstructive pulmonary disease |
+| Location | Australia, Canada, Denmark, England, France, Germany, Ireland, Italy, Japan, Netherlands, Northern Ireland, Norway, Scotland, Spain, Sweden, United Kingdom, United States of America, Wales (18) |
+| Age | All ages; Age-standardized |
+| Sex | Both |
+| Year | 1990 to 2023 (every year) |
+| Population group | All Population |
+
+Things to note:
+
+- **Rates are per 100,000 population.** This is the Results Tool's standard, but
+  the file doesn't state it: ____________ (please confirm).
+- **There are no "Age-standardized Number" rows.** GBD only age-standardises
+  rates, so there are 3 age/metric combinations per measure, location and year.
+- **The United Kingdom and its four nations are all included.** Don't add
+  locations together, or the UK is counted twice.
+- `val` is the estimate. `lower` and `upper` are the 95% uncertainty interval.
+- **In the app**, `briefing/data.py` renames the DALYs measure to `DALYs`. The
+  CSV itself still has the full label.
+
+## Citation
+
+As given in `citation.txt`, supplied with the download:
+
+> Global Burden of Disease Collaborative Network. Global Burden of Disease Study
+> 2023 (GBD 2023) Results. Seattle, United States: Institute for Health Metrics
+> and Evaluation (IHME), 2024. Available from https://vizhub.healthdata.org/gbd-results/.
+
+IHME's terms of use for the Results Tool data: ____________ (please check and
+note the licence, e.g. https://www.healthdata.org/data-tools-practices/data-practices/terms-and-conditions).

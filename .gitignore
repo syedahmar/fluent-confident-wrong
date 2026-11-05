@@ -1,0 +1,17 @@
+﻿# Virtual environment (rebuild it from requirements.txt instead of committing it)
+.venv/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets such as API keys: never commit these
+.env
+.streamlit/secrets.toml
+
+# Editor and OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

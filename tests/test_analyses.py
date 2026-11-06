@@ -1,0 +1,293 @@
+"""Tests for briefing/analyses.py.
+
+Two kinds of test:
+
+1. Real-data tests. The expected values are read straight from the CSV text
+   with Python's built-in csv module. That reader shares no code with
+   briefing/data.py or briefing/analyses.py, so a mistake in the app code
+   cannot also hide in the expected answer.
+2. Hand-made-data tests. A tiny table with round numbers is written out in
+   this file, and the expected answers are typed in as plain numbers. These
+   cover ties, zeros, missing years and every kind of bad request.
+"""
+
+import csv
+import math
+
+import pandas as pd
+import pytest
+
+from briefing.analyses import (
+    PERCENT_CHANGE_NOTE, RANKING_NOTE, NUMBER_NOTE,
+    AnalysisError, compare, percent_change, trend,
+)
+from briefing.data import DATA_PATH
+
+real_data = pytest.mark.skipif(not DATA_PATH.exists(), reason="real data file not present")
+
+# What each metric choice means in the CSV: (age_name, metric_name).
+# Written out here on purpose rather than imported from the app.
+CSV_ROWS_FOR_METRIC = {
+    "age-standardised rate": ("Age-standardized", "Rate"),
+    "all-ages rate": ("All ages", "Rate"),
+    "number": ("All ages", "Number"),
+}
+CSV_MEASURE = {"Deaths": "Deaths", "Prevalence": "Prevalence",
+               "DALYs": "DALYs (Disability-Adjusted Life Years)"}
+UK_NATIONS = ["England", "Scotland", "Wales", "Northern Ireland"]
+
+
+# ====================================================== reading the raw CSV
+
+@pytest.fixture(scope="module")
+def csv_values():
+    """Every row of the CSV as {(measure, location, age, metric, year): (val, lower, upper)}."""
+    values = {}
+    with open(DATA_PATH, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            key = (row["measure_name"], row["location_name"], row["age_name"],
+                   row["metric_name"], int(row["year"]))
+            values[key] = (float(row["val"]), float(row["lower"]), float(row["upper"]))
+    return values
+
+
+def from_csv(csv_values, measure, location, metric, year):
+    age, metric_name = CSV_ROWS_FOR_METRIC[metric]
+    return csv_values[(CSV_MEASURE[measure], location, age, metric_name, year)]
+
+
+@real_data
+def test_csv_reader_matches_lines_read_by_eye(csv_values):
+    # Lines 34 and 1726 of gbd_copd_v1.csv, copied by hand.
+    assert from_csv(csv_values, "Deaths", "Scotland", "age-standardised rate", 1990) == (
+        33.97275022175829, 31.938584830199588, 35.73602043879797)
+    assert from_csv(csv_values, "Deaths", "Scotland", "age-standardised rate", 2023) == (
+        26.42621138397846, 23.6098666315191, 29.571364058576)
+
+
+# ====================================================== real-data tests
+
+@real_data
+@pytest.mark.parametrize("metric", list(CSV_ROWS_FOR_METRIC))
+@pytest.mark.parametrize("measure", ["Deaths", "DALYs", "Prevalence"])
+def test_trend_matches_csv_every_year(csv_values, measure, metric):
+    result = trend(measure, "Scotland", metric, 1990, 2023)
+    assert list(result.table["year"]) == list(range(1990, 2024))
+    for row in result.table.itertuples():
+        expected = from_csv(csv_values, measure, "Scotland", metric, row.year)
+        assert (row.val, row.lower, row.upper) == pytest.approx(expected, rel=1e-12)
+
+
+@real_data
+def test_trend_default_metric_is_age_standardised_rate(csv_values):
+    result = trend("Deaths", "Japan", start_year=2010, end_year=2012)
+    for row in result.table.itertuples():
+        expected = from_csv(csv_values, "Deaths", "Japan", "age-standardised rate", row.year)
+        assert (row.val, row.lower, row.upper) == pytest.approx(expected, rel=1e-12)
+    assert "age-standardised rate per 100,000" in result.description
+
+
+@real_data
+@pytest.mark.parametrize("metric", list(CSV_ROWS_FOR_METRIC))
+def test_compare_values_and_ranks_match_csv(csv_values, metric):
+    result = compare("Deaths", UK_NATIONS, 2023, metric)
+    expected = {loc: from_csv(csv_values, "Deaths", loc, metric, 2023) for loc in UK_NATIONS}
+    # Expected order: sort the CSV values, highest first.
+    expected_order = sorted(UK_NATIONS, key=lambda loc: expected[loc][0], reverse=True)
+    assert list(result.table["location"]) == expected_order
+    assert list(result.table["rank"]) == [1, 2, 3, 4]
+    for row in result.table.itertuples():
+        assert (row.val, row.lower, row.upper) == pytest.approx(expected[row.location], rel=1e-12)
+
+
+@real_data
+@pytest.mark.parametrize("metric", list(CSV_ROWS_FOR_METRIC))
+def test_percent_change_matches_csv(csv_values, metric):
+    result = percent_change("Prevalence", "United Kingdom", 2000, 2023, metric)
+    start = from_csv(csv_values, "Prevalence", "United Kingdom", metric, 2000)
+    end = from_csv(csv_values, "Prevalence", "United Kingdom", metric, 2023)
+    t = result.table.set_index("item")
+    assert (t.loc["Start", "val"], t.loc["Start", "lower"], t.loc["Start", "upper"]) == pytest.approx(start, rel=1e-12)
+    assert (t.loc["End", "val"], t.loc["End", "lower"], t.loc["End", "upper"]) == pytest.approx(end, rel=1e-12)
+    assert t.loc["Absolute change", "val"] == pytest.approx(end[0] - start[0], rel=1e-12)
+    assert t.loc["Percent change", "val"] == pytest.approx((end[0] - start[0]) / start[0] * 100, rel=1e-12)
+
+
+@real_data
+def test_percent_change_scotland_deaths_checked_by_hand():
+    # (26.42621138397846 - 33.97275022175829) / 33.97275022175829 * 100 = -22.21...
+    result = percent_change("Deaths", "Scotland", 1990, 2023)
+    t = result.table.set_index("item")
+    assert t.loc["Percent change", "val"] == pytest.approx(-22.21, abs=0.01)
+
+
+# ====================================================== hand-made data
+
+def make_rows():
+    """Places A, B, C; years 2000-2002. Deaths, age-standardised rate:
+
+        A: 100, 120, 150     B: 200, 180, 150     C: 80, 80, 100
+
+    All-ages rate = that + 1000, Number = that + 5000, DALYs = Deaths x 10,
+    so a mix-up between metrics or measures gives a visibly wrong answer.
+    Every interval is the value -10 / +10.
+    """
+    std = {"A": [100, 120, 150], "B": [200, 180, 150], "C": [80, 80, 100]}
+    offsets = {("Age-standardized", "Rate"): 0, ("All ages", "Rate"): 1000,
+               ("All ages", "Number"): 5000}
+    rows = []
+    for measure, scale in [("Deaths", 1), ("DALYs", 10)]:
+        for place, values in std.items():
+            for year, v in zip([2000, 2001, 2002], values):
+                for (age, metric), offset in offsets.items():
+                    val = v * scale + offset
+                    rows.append(dict(measure=measure, location=place, sex="Both", age=age,
+                                     cause="COPD", metric=metric, year=year,
+                                     val=float(val), upper=val + 10.0, lower=val - 10.0))
+    return pd.DataFrame(rows)
+
+
+@pytest.fixture
+def small():
+    return make_rows()
+
+
+# ---------------------------------------------------------------- trend
+
+def test_trend_values(small):
+    t = trend("Deaths", "A", start_year=2000, end_year=2002, data=small).table
+    assert list(t["year"]) == [2000, 2001, 2002]
+    assert list(t["val"]) == [100, 120, 150]
+    assert list(t["lower"]) == [90, 110, 140]
+    assert list(t["upper"]) == [110, 130, 160]
+
+
+def test_trend_other_metrics_and_measures(small):
+    assert list(trend("Deaths", "A", "all-ages rate", data=small).table["val"]) == [1100, 1120, 1150]
+    assert list(trend("Deaths", "A", "number", data=small).table["val"]) == [5100, 5120, 5150]
+    assert list(trend("DALYs", "A", data=small).table["val"]) == [1000, 1200, 1500]
+
+
+def test_trend_without_years_uses_whole_range(small):
+    assert list(trend("Deaths", "B", data=small).table["year"]) == [2000, 2001, 2002]
+
+
+def test_trend_single_year(small):
+    t = trend("Deaths", "B", start_year=2001, end_year=2001, data=small).table
+    assert list(t["val"]) == [180]
+
+
+def test_trend_number_adds_population_note(small):
+    assert NUMBER_NOTE in trend("Deaths", "A", "number", data=small).notes
+    assert NUMBER_NOTE not in trend("Deaths", "A", data=small).notes
+
+
+def test_trend_description(small):
+    d = trend("Deaths", "A", start_year=2000, end_year=2002, data=small).description
+    assert d == "COPD deaths, age-standardised rate per 100,000: A, 2000-2002"
+
+
+# ---------------------------------------------------------------- compare
+
+def test_compare_ranks_highest_first(small):
+    t = compare("Deaths", ["A", "B", "C"], 2000, data=small).table
+    assert list(t["location"]) == ["B", "A", "C"]
+    assert list(t["rank"]) == [1, 2, 3]
+    assert list(t["val"]) == [200, 100, 80]
+
+
+def test_compare_ties_share_a_rank(small):
+    t = compare("Deaths", ["C", "A", "B"], 2002, data=small).table
+    assert list(t["location"]) == ["A", "B", "C"]   # A and B tie on 150
+    assert list(t["rank"]) == [1, 1, 3]
+
+
+def test_compare_uses_requested_metric(small):
+    t = compare("Deaths", ["A", "C"], 2001, "number", data=small).table
+    assert list(t["val"]) == [5120, 5080]
+
+
+def test_compare_notes(small):
+    assert RANKING_NOTE in compare("Deaths", ["A", "B"], 2000, data=small).notes
+    assert NUMBER_NOTE in compare("Deaths", ["A", "B"], 2000, "number", data=small).notes
+    assert NUMBER_NOTE not in compare("Deaths", ["A", "B"], 2000, data=small).notes
+
+
+# ---------------------------------------------------------------- percent_change
+
+def test_percent_change_increase(small):
+    t = percent_change("Deaths", "A", 2000, 2002, data=small).table.set_index("item")
+    assert t.loc["Start", "val"] == 100 and t.loc["End", "val"] == 150
+    assert t.loc["Absolute change", "val"] == 50
+    assert t.loc["Percent change", "val"] == 50.0
+
+
+def test_percent_change_decrease(small):
+    t = percent_change("Deaths", "B", 2000, 2002, data=small).table.set_index("item")
+    assert t.loc["Percent change", "val"] == -25.0
+
+
+def test_percent_change_no_change(small):
+    t = percent_change("Deaths", "C", 2000, 2001, data=small).table.set_index("item")
+    assert t.loc["Percent change", "val"] == 0.0
+
+
+def test_percent_change_has_no_interval_and_says_why(small):
+    result = percent_change("Deaths", "A", 2000, 2002, data=small)
+    t = result.table.set_index("item")
+    assert math.isnan(t.loc["Percent change", "lower"]) and math.isnan(t.loc["Percent change", "upper"])
+    assert (t.loc["Start", "lower"], t.loc["Start", "upper"]) == (90, 110)
+    assert PERCENT_CHANGE_NOTE in result.notes
+
+
+def test_percent_change_from_zero_is_refused(small):
+    small.loc[(small.location == "A") & (small.year == 2000), "val"] = 0.0
+    with pytest.raises(AnalysisError, match="zero"):
+        percent_change("Deaths", "A", 2000, 2002, data=small)
+
+
+# ---------------------------------------------------------------- bad requests
+
+@pytest.mark.parametrize("call, message", [
+    (lambda d: trend("Asthma", "A", data=d), "Unknown measure 'Asthma'"),
+    (lambda d: trend("Deaths", "Z", data=d), "Unknown location"),
+    (lambda d: trend("Deaths", "A", "crude", data=d), "Unknown metric 'crude'"),
+    (lambda d: trend("Deaths", "A", start_year=1999, data=d), "outside the data"),
+    (lambda d: trend("Deaths", "A", end_year=2030, data=d), "outside the data"),
+    (lambda d: trend("Deaths", "A", start_year=2002, end_year=2000, data=d), "after end year"),
+    (lambda d: trend("Deaths", "A", start_year=2000.5, data=d), "whole number"),
+    (lambda d: trend("Deaths", "A", start_year="2000", data=d), "whole number"),
+    (lambda d: compare("Asthma", ["A", "B"], 2000, data=d), "Unknown measure"),
+    (lambda d: compare("Deaths", ["A", "Y", "Z"], 2000, data=d), "'Y', 'Z'"),
+    (lambda d: compare("Deaths", ["A"], 2000, data=d), "at least 2"),
+    (lambda d: compare("Deaths", ["A", "B", "A"], 2000, data=d), "more than once"),
+    (lambda d: compare("Deaths", "A", 2000, data=d), "list of place names"),
+    (lambda d: compare("Deaths", ["A", "B"], 2010, data=d), "outside the data"),
+    (lambda d: percent_change("Asthma", "A", 2000, 2002, data=d), "Unknown measure"),
+    (lambda d: percent_change("Deaths", "Z", 2000, 2002, data=d), "Unknown location"),
+    (lambda d: percent_change("Deaths", "A", 2002, 2000, data=d), "must be earlier"),
+    (lambda d: percent_change("Deaths", "A", 2001, 2001, data=d), "must be earlier"),
+    (lambda d: percent_change("Deaths", "A", 2000, 2003, data=d), "outside the data"),
+])
+def test_bad_requests_are_refused(small, call, message):
+    with pytest.raises(AnalysisError, match=message):
+        call(small)
+
+
+def test_error_lists_what_is_allowed(small):
+    with pytest.raises(AnalysisError, match="Available locations: A, B, C"):
+        trend("Deaths", "Z", data=small)
+
+
+def test_missing_year_inside_range_is_refused(small):
+    gap = small[~((small.location == "A") & (small.year == 2001))]
+    with pytest.raises(AnalysisError, match="No Deaths data .* for A in 2001"):
+        trend("Deaths", "A", start_year=2000, end_year=2002, data=gap)
+
+
+@real_data
+def test_real_data_rejects_unknown_place_and_year():
+    with pytest.raises(AnalysisError, match="Unknown location"):
+        trend("Deaths", "Scotlnd")
+    with pytest.raises(AnalysisError, match=r"outside the data \(1990-2023\)"):
+        compare("Deaths", UK_NATIONS, 2024)

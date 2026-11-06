@@ -31,8 +31,8 @@ The checksum lets you confirm the file hasn't changed. In PowerShell, run
 
 Things to note:
 
-- **Rates are per 100,000 population.** This is the Results Tool's standard, but
-  the file doesn't state it: ____________ (please confirm).
+- **Rates are per 100,000 population.** The file doesn't state this. It was
+  confirmed by the project owner on 2026-11-06.
 - **There are no "Age-standardized Number" rows.** GBD only age-standardises
   rates, so there are 3 age/metric combinations per measure, location and year.
 - **The United Kingdom and its four nations are all included.** Don't add

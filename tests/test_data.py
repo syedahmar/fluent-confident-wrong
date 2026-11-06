@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from briefing.data import COLUMNS, DATA_PATH, DataFileError, load
+from briefing.data import COLUMNS, DataFileError, load
 
 # A tiny, hand-made extract covering every value load() checks for.
 ROWS = [
@@ -80,7 +80,7 @@ def test_blank_value_is_an_error(tmp_path):
         load(write_csv(tmp_path, COLUMNS, rows))
 
 
-@pytest.mark.skipif(not DATA_PATH.exists(), reason="real data file not present")
+@pytest.mark.usefixtures("require_data_file")  # fails clearly if the file is missing
 def test_real_file_loads():
     df = load()
     assert list(df.columns) == COLUMNS

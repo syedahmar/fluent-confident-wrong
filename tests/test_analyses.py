@@ -17,13 +17,11 @@ import math
 import pandas as pd
 import pytest
 
-from briefing.analyses import (
-    PERCENT_CHANGE_NOTE, RANKING_NOTE, NUMBER_NOTE,
-    AnalysisError, compare, percent_change, trend,
-)
-from briefing.data import DATA_PATH
+from briefing.analyses import AnalysisError, compare, percent_change, trend
 
-real_data = pytest.mark.skipif(not DATA_PATH.exists(), reason="real data file not present")
+# Real-data tests fail with a clear message if the data file is missing
+# (see require_data_file in conftest.py). They are never skipped.
+real_data = pytest.mark.usefixtures("require_data_file")
 
 # What each metric choice means in the CSV: (age_name, metric_name).
 # Written out here on purpose rather than imported from the app.
@@ -36,14 +34,24 @@ CSV_MEASURE = {"Deaths": "Deaths", "Prevalence": "Prevalence",
                "DALYs": "DALYs (Disability-Adjusted Life Years)"}
 UK_NATIONS = ["England", "Scotland", "Wales", "Northern Ireland"]
 
+# Key phrases each note must contain, typed in by hand (not imported from the
+# app), so a note that is changed, emptied or wrongly worded fails the tests.
+POPULATION_PHRASE = "Counts reflect population size"
+RANKING_PHRASE = "Where uncertainty intervals overlap"
+NO_INTERVAL_PHRASE = "cannot be calculated from the published intervals"
+
+
+def has_note(result, phrase):
+    return any(phrase in note for note in result.notes)
+
 
 # ====================================================== reading the raw CSV
 
 @pytest.fixture(scope="module")
-def csv_values():
+def csv_values(require_data_file):
     """Every row of the CSV as {(measure, location, age, metric, year): (val, lower, upper)}."""
     values = {}
-    with open(DATA_PATH, newline="", encoding="utf-8") as f:
+    with open(require_data_file, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             key = (row["measure_name"], row["location_name"], row["age_name"],
                    row["metric_name"], int(row["year"]))
@@ -121,6 +129,17 @@ def test_percent_change_scotland_deaths_checked_by_hand():
     assert t.loc["Percent change", "val"] == pytest.approx(-22.21, abs=0.01)
 
 
+@real_data
+def test_percent_change_uk_prevalence_checked_by_hand():
+    # Lines 3746 and 5486 of gbd_copd_v1.csv: UK prevalent cases (Number, All ages)
+    # 1990: 2,863,074.49   2023: 4,249,689.49
+    # change = 1,386,615.00;  1,386,615.00 / 2,863,074.49 * 100 = 48.43
+    result = percent_change("Prevalence", "United Kingdom", 1990, 2023, "number")
+    t = result.table.set_index("item")
+    assert t.loc["Absolute change", "val"] == pytest.approx(1386615.00, abs=1)
+    assert t.loc["Percent change", "val"] == pytest.approx(48.43, abs=0.01)
+
+
 # ====================================================== hand-made data
 
 def make_rows():
@@ -178,8 +197,8 @@ def test_trend_single_year(small):
 
 
 def test_trend_number_adds_population_note(small):
-    assert NUMBER_NOTE in trend("Deaths", "A", "number", data=small).notes
-    assert NUMBER_NOTE not in trend("Deaths", "A", data=small).notes
+    assert has_note(trend("Deaths", "A", "number", data=small), POPULATION_PHRASE)
+    assert not has_note(trend("Deaths", "A", data=small), POPULATION_PHRASE)
 
 
 def test_trend_description(small):
@@ -208,9 +227,9 @@ def test_compare_uses_requested_metric(small):
 
 
 def test_compare_notes(small):
-    assert RANKING_NOTE in compare("Deaths", ["A", "B"], 2000, data=small).notes
-    assert NUMBER_NOTE in compare("Deaths", ["A", "B"], 2000, "number", data=small).notes
-    assert NUMBER_NOTE not in compare("Deaths", ["A", "B"], 2000, data=small).notes
+    assert has_note(compare("Deaths", ["A", "B"], 2000, data=small), RANKING_PHRASE)
+    assert has_note(compare("Deaths", ["A", "B"], 2000, "number", data=small), POPULATION_PHRASE)
+    assert not has_note(compare("Deaths", ["A", "B"], 2000, data=small), POPULATION_PHRASE)
 
 
 # ---------------------------------------------------------------- percent_change
@@ -237,7 +256,7 @@ def test_percent_change_has_no_interval_and_says_why(small):
     t = result.table.set_index("item")
     assert math.isnan(t.loc["Percent change", "lower"]) and math.isnan(t.loc["Percent change", "upper"])
     assert (t.loc["Start", "lower"], t.loc["Start", "upper"]) == (90, 110)
-    assert PERCENT_CHANGE_NOTE in result.notes
+    assert has_note(result, NO_INTERVAL_PHRASE)
 
 
 def test_percent_change_from_zero_is_refused(small):

@@ -459,3 +459,110 @@ def test_real_superlatives_are_checked_against_code():
         # 16.9 is in the table (1996), but it is not the highest value.
         check_briefing(REAL_M4_SENTENCE.replace("17.1 (15.3 to 18.3) in 1998",
                                                 "16.9 (15.2 to 18.1) in 1996"), france)
+
+
+# ================================================= interval overlaps must match code's facts
+
+from briefing.checker import overlaps
+
+
+def compare_result(rows):
+    """A hand-made compare result: rows of (place, value, lower, upper), rank order."""
+    return Result(
+        table=pd.DataFrame({"rank": list(range(1, len(rows) + 1)),
+                            "location": [r[0] for r in rows], "val": [r[1] for r in rows],
+                            "lower": [r[2] for r in rows], "upper": [r[3] for r in rows]}),
+        description="COPD deaths, age-standardised rate per 100,000: places, 2020",
+        notes=(), unit="deaths per 100,000 population (age-standardised)",
+        metric="age-standardised rate")
+
+
+# A 35.0-45.0 and B 33.0-43.0 overlap; C 18.0-22.0 overlaps neither.
+THREE = compare_result([("A", 40.0, 35.0, 45.0), ("B", 38.0, 33.0, 43.0), ("C", 20.0, 18.0, 22.0)])
+TWO_APART = compare_result([("A", 40.0, 35.0, 45.0), ("C", 20.0, 18.0, 22.0)])
+
+
+def test_overlaps_are_worked_out_for_every_pair():
+    assert overlaps(THREE) == {("A", "B"): True, ("A", "C"): False, ("B", "C"): False}
+    # Touching intervals (30.0 and 30.0) count as overlapping.
+    touching = compare_result([("A", 35.0, 30.0, 40.0), ("B", 25.0, 20.0, 30.0)])
+    assert overlaps(touching) == {("A", "B"): True}
+    assert overlaps(trend_result([40.0, 30.0])) is None
+    assert overlaps(FALL) is None
+
+
+def test_overlaps_use_the_intervals_as_displayed():
+    # Unrounded, 30.04 > 30.02 (apart); as displayed both are 30.0 (touching).
+    r = compare_result([("A", 35.0, 30.04, 40.0), ("B", 25.0, 20.0, 30.02)])
+    assert overlaps(r) == {("A", "B"): True}
+
+
+@pytest.mark.parametrize("sentence", [
+    "The intervals for A and B overlap.",
+    "The intervals for A and C do not overlap.",
+    "C's interval does not overlap with any other place's.",
+    "The intervals of A and B overlap, but C's does not overlap with either.",
+    "Where uncertainty intervals overlap, the difference between places may not be meaningful.",
+    "Where intervals overlap, as they do for A and B, the order is uncertain.",
+    "Some of the intervals overlap.",
+])
+def test_overlap_claims_matching_code_pass(sentence):
+    check_briefing(f"Each 95% uncertainty interval is shown. {sentence}", THREE)
+
+
+@pytest.mark.parametrize("sentence, truth", [       # truth: what code worked out
+    ("The intervals for A and C overlap.", "A and C do not overlap"),
+    ("The intervals for A and B do not overlap.", "A and B overlap"),
+    ("The intervals for A and B don't overlap.", "A and B overlap"),
+    ("C's interval overlaps with the others.", "A and C do not overlap"),
+    ("None of the intervals overlap.", "A and B overlap"),
+    ("Where intervals overlap, as they do for A and C, the order is uncertain.",
+     "A and C do not overlap"),
+])
+def test_overlap_claims_contradicting_code_are_rejected(sentence, truth):
+    with pytest.raises(BriefingError, match=f"code worked out that the intervals for {truth}"):
+        check_briefing(f"Each 95% uncertainty interval is shown. {sentence}", THREE)
+
+
+def test_with_two_places_an_unnamed_claim_is_about_that_pair():
+    check_briefing("The 95% uncertainty intervals do not overlap.", TWO_APART)
+    with pytest.raises(BriefingError, match="A and C do not overlap"):
+        check_briefing("The two 95% uncertainty intervals overlap.", TWO_APART)
+
+
+def test_overlap_wording_is_not_checked_for_trends():
+    # "The intervals for 2021 to 2023 overlap" is about years; no facts for trends.
+    check_briefing("The rate fell from 40.0 to 30.0. The intervals overlap (39.0 to 41.0, "
+                   "29.0 to 31.0).", trend_result([40.0, 30.0]))
+
+
+@pytest.mark.usefixtures("require_data_file")
+def test_real_t7_briefing_overlap_claim_is_checked():
+    # Test-set T7 (2026-11-07 first run): Wales 25.2-31.9 and England 21.6-25.9 overlap.
+    from briefing.analyses import compare
+    from briefing.data import load
+    result = compare("Deaths", ["England", "Wales"], 2023, data=load())
+    real = ("Wales ranked first at 28.9 (95% uncertainty interval 25.2 to 31.9), and England "
+            "ranked second at 24.0 (95% uncertainty interval 21.6 to 25.9). The two intervals "
+            "overlap, so the difference between Wales and England may not be meaningful.")
+    check_briefing(real, result)
+    with pytest.raises(BriefingError, match="Wales and England overlap"):
+        check_briefing(real.replace("The two intervals overlap", "The two intervals do not "
+                                    "overlap"), result)
+
+
+# Ireland and Northern Ireland are both in the data: one name must not match inside the other.
+IRELANDS = compare_result([("Northern Ireland", 40.0, 35.0, 45.0), ("Wales", 38.0, 33.0, 43.0),
+                           ("Ireland", 20.0, 18.0, 22.0)])
+
+
+def test_ireland_is_not_found_inside_northern_ireland():
+    # About Northern Ireland and Wales only (they overlap): passes.
+    check_briefing("The 95% intervals for Northern Ireland and Wales overlap.", IRELANDS)
+    # Northern Ireland ranked highest at 40.0: passes; "Ireland" alone would be wrong.
+    check_briefing("Northern Ireland ranked highest at 40.0 (95% interval 35.0 to 45.0).",
+                   IRELANDS)
+    with pytest.raises(BriefingError, match='says "highest"'):
+        check_briefing("Ireland ranked highest at 40.0 (95% interval 35.0 to 45.0).", IRELANDS)
+    with pytest.raises(BriefingError, match="Northern Ireland and Ireland do not overlap"):
+        check_briefing("The 95% intervals for Northern Ireland and Ireland overlap.", IRELANDS)

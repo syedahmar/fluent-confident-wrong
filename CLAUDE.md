@@ -66,8 +66,9 @@ analysis to run**. Tested Python code does every calculation.
     carry out (never "X or Y" or "say which").
   - `formatting.py`: rounds result tables for display (shared by app and writer)
   - `writer.py`: only ASKS: has Claude write a short briefing from ONE computed
-    result table (rounded, as displayed), its unit, the direction of change and
-    the highest and lowest values (worked out by code), assumptions and notes only
+    result table (rounded, as displayed), its unit, the direction of change,
+    the highest and lowest values and, for a comparison, whether each pair of
+    intervals overlaps (all worked out by code), assumptions and notes only
   - `checker.py`: only CHECKS that briefing: every number is in the table,
     length, uncertainty wording, banned causal phrases ("because of", "due
     to"...; "because" alone is allowed) and forecast/recommendation words,
@@ -75,7 +76,8 @@ analysis to run**. Tested Python code does every calculation.
     numbers ("fell", "rose", or "no change" if exactly zero) and none for the
     opposite direction; and words like "highest", "lowest", "peak" or "most"
     only for the highest or lowest value code worked out, with its value and
-    year or place. A failed briefing is withheld, never rewritten.
+    year or place; and, for a comparison, no claim that intervals overlap (or
+    not) that contradicts code. A failed briefing is withheld, never rewritten.
   - `pipeline.py`: the path a question takes (router, validator, analysis,
     writer, checker), shared by the app and the test-set script
 - `scripts/run_test_set.py`: runs every question in `tests/test_set.csv`

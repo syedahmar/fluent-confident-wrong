@@ -189,3 +189,34 @@ def test_prompt_for_real_results_gives_highest_and_lowest():
     assert "Lowest value (worked out by code): 24.0 in England\n" in prompt
     prompt = build_prompt(percent_change("Deaths", "England", 1990, 2010, data=data), ())
     assert "Highest" not in prompt and "Lowest" not in prompt
+
+
+# ================================================= interval overlaps, worked out by code
+
+from briefing.writer import overlap_lines
+
+
+def test_overlap_lines_for_each_pair():
+    three = Result(table=pd.DataFrame({"rank": [1, 2, 3], "location": ["A", "B", "C"],
+                                       "val": [40.0, 38.0, 20.0], "lower": [35.0, 33.0, 18.0],
+                                       "upper": [45.0, 43.0, 22.0]}),
+                   description="t", notes=(), unit="u", metric="age-standardised rate")
+    assert overlap_lines(three) == (
+        "Overlap (worked out by code): the intervals for A and B overlap\n"
+        "Overlap (worked out by code): the intervals for A and C do not overlap\n"
+        "Overlap (worked out by code): the intervals for B and C do not overlap\n")
+    assert overlap_lines(steps([40.0, 30.0])) == ""                # trends: none
+
+
+def test_instructions_say_to_state_overlaps_from_the_facts():
+    assert "If Overlap lines are given, say plainly whether the intervals" in INSTRUCTIONS
+    assert "Do not work this out yourself." in INSTRUCTIONS
+
+
+@pytest.mark.usefixtures("require_data_file")
+def test_prompt_for_t7_states_the_overlap():
+    from briefing.analyses import compare
+    from briefing.data import load
+    prompt = build_prompt(compare("Deaths", ["England", "Wales"], 2023, data=load()), ())
+    # Wales 25.2-31.9 and England 21.6-25.9 (as displayed): 25.2 <= 25.9, so they overlap.
+    assert "Overlap (worked out by code): the intervals for Wales and England overlap\n" in prompt

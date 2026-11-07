@@ -15,7 +15,7 @@ from briefing.analyses import (
 )
 from briefing.data import DataFileError, load, load_info
 from briefing.formatting import display_table, fmt_number as _fmt_number
-from briefing.pipeline import REFUSAL_MESSAGES, add_briefing, choose_and_run
+from briefing.pipeline import REFUSAL_MESSAGES, add_briefing, choose_and_run, code_notes
 
 MAX_LOCATIONS = 8
 
@@ -311,7 +311,7 @@ def _show_analysis(r, analysis_result, outcome):
     p, table = r.parameters, analysis_result.table
     st.subheader(analysis_result.description)
     _show_briefing(outcome)
-    _show_notes(analysis_result.notes)
+    _show_notes(code_notes(analysis_result))
 
     if r.analysis == "trend":
         fig = trend_figure([(p["location"], table, palette()[0])], p["measure"],

@@ -164,6 +164,9 @@ def test_result_table_for_an_all_ages_comparison(results):
     assert row["result_table"].endswith(
         "1. Spain 2023: 48.7 (95% UI 40.3 to 58.3); 2. Japan 2023: 32.7 (95% UI 26.2 to 39.4)")
     assert "Age-standardised rates are the fair way to compare places" in row["code_notes"]
+    # Spain 40.3-58.3 and Japan 26.2-39.4: 40.3 > 39.4, so they do not overlap.
+    assert row["code_notes"].endswith(
+        " | The 95% uncertainty intervals for Spain and Japan do not overlap.")
     assert row["headline"] == ""
 
 

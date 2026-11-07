@@ -110,3 +110,45 @@ def test_claude_unreachable_is_an_error(data, claude):
     claude(ClaudeFailedError("not logged in"))
     assert choose_and_run("anything", data) == {"question": "anything",
                                                  "error": "not logged in"}
+
+
+# ================================================= the code's notes include interval overlaps
+
+import pandas as pd
+
+from briefing.analyses import Result
+from briefing.pipeline import code_notes, overlap_note
+
+
+def compare_result(rows, notes=("a note",)):
+    """A hand-made compare result: rows of (place, lower, upper), rank order."""
+    return Result(table=pd.DataFrame({"rank": list(range(1, len(rows) + 1)),
+                                      "location": [r[0] for r in rows],
+                                      "val": [(r[1] + r[2]) / 2 for r in rows],
+                                      "lower": [r[1] for r in rows], "upper": [r[2] for r in rows]}),
+                  description="t", notes=notes, unit="u", metric="age-standardised rate")
+
+
+def test_overlap_note_wording():
+    assert overlap_note(compare_result([("A", 35.0, 45.0), ("B", 33.0, 43.0)])) == \
+        "The 95% uncertainty intervals for A and B overlap."
+    assert overlap_note(compare_result([("A", 35.0, 45.0), ("B", 18.0, 22.0)])) == \
+        "The 95% uncertainty intervals for A and B do not overlap."
+    assert overlap_note(compare_result([("A", 35.0, 45.0), ("B", 33.0, 43.0), ("C", 30.0, 40.0)])) \
+        == "All of these places' 95% uncertainty intervals overlap one another."
+    assert overlap_note(compare_result([("A", 35.0, 45.0), ("B", 23.0, 27.0), ("C", 10.0, 20.0)])) \
+        == "None of these places' 95% uncertainty intervals overlap."
+    assert overlap_note(compare_result([("A", 35.0, 45.0), ("B", 33.0, 43.0), ("C", 18.0, 22.0)])) \
+        == "These pairs of 95% uncertainty intervals overlap: A and B. No other pairs overlap."
+
+
+def test_code_notes_add_the_overlap_note_after_the_analysis_notes():
+    r = compare_result([("A", 35.0, 45.0), ("B", 18.0, 22.0)])
+    assert code_notes(r) == ("a note", "The 95% uncertainty intervals for A and B do not overlap.")
+
+
+def test_trends_and_percent_changes_get_no_overlap_note(data):
+    from briefing.analyses import percent_change, trend
+    for result in [trend("Deaths", "Scotland", data=data),
+                   percent_change("Deaths", "Scotland", 1990, 2023, data=data)]:
+        assert code_notes(result) == tuple(result.notes)

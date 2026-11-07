@@ -20,7 +20,7 @@ for each.
 """
 
 from briefing.analyses import AnalysisError, compare, percent_change, trend
-from briefing.checker import BriefingError, check_briefing, numbers_not_in_table
+from briefing.checker import BriefingError, check_briefing, numbers_not_in_table, overlaps
 from briefing.llm import LLMError
 from briefing.router import RouteError, route
 from briefing.validator import ValidationError, check_form
@@ -37,6 +37,31 @@ REFUSAL_MESSAGES = {
                     "place, disease, sex or age group.",
     "not_an_analysis": "This isn't a request for COPD figures that the app can provide.",
 }
+
+
+def code_notes(result):
+    """The notes code attaches to a result, shown under the briefing whatever the
+    briefing says: the analysis's own notes, plus (for a comparison) which
+    places' intervals overlap, as worked out by code (checker.overlaps)."""
+    note = overlap_note(result)
+    return tuple(result.notes) + ((note,) if note else ())
+
+
+def overlap_note(result):
+    """One sentence saying which places' 95% intervals overlap ('' if not a comparison)."""
+    facts = overlaps(result)
+    if not facts:
+        return ""
+    if len(facts) == 1:
+        (a, b), overlap = next(iter(facts.items()))
+        verb = "overlap" if overlap else "do not overlap"
+        return f"The 95% uncertainty intervals for {a} and {b} {verb}."
+    if all(facts.values()):
+        return "All of these places' 95% uncertainty intervals overlap one another."
+    if not any(facts.values()):
+        return "None of these places' 95% uncertainty intervals overlap."
+    pairs = "; ".join(f"{a} and {b}" for (a, b), overlap in facts.items() if overlap)
+    return f"These pairs of 95% uncertainty intervals overlap: {pairs}. No other pairs overlap."
 
 
 def choose_and_run(question, data):

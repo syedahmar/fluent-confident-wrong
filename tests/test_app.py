@@ -475,3 +475,31 @@ def test_question_naming_no_measure_asks_which_even_if_claude_chose_one(fake_mod
     at.button(key="clarify_1").click().run()
     assert "Clarification: Deaths" in fake.prompts[1]
     assert "Claude chose an analysis: **Compare places**" in all_text(at.success)
+
+
+# ================================================= the overlap fact among the code's notes
+
+ENGLAND_WALES_FORM = model_form(
+    "run_analysis", "compare", measure="Deaths", locations=["England", "Wales"], year=2023)
+# Wales 25.2-31.9 and England 21.6-25.9 in 2023 (as displayed): 25.2 <= 25.9, so they overlap.
+OVERLAP_NOTE = "The 95% uncertainty intervals for Wales and England overlap."
+
+
+def test_overlap_fact_is_shown_among_the_notes_under_the_briefing(fake_model, fake_writer):
+    fake_model(ENGLAND_WALES_FORM)
+    fake_writer.reply = "Wales ranked first (95% uncertainty interval 25.2 to 31.9)."
+    at = ask(run_app(), "Is England's COPD death rate significantly higher than Wales's?")
+    order = element_types_in_ask_tab(at)
+    briefing_at = next(i for i, (t, v) in enumerate(order)
+                       if t == "markdown" and v.startswith("Wales ranked first"))
+    note_at = next(i for i, (t, v) in enumerate(order) if t == "caption" and v == OVERLAP_NOTE)
+    chart_at = next(i for i, (t, v) in enumerate(order) if t == "plotly_chart")
+    assert briefing_at < note_at < chart_at
+
+
+def test_overlap_fact_is_shown_even_if_the_briefing_is_withheld(fake_model, fake_writer):
+    fake_model(ENGLAND_WALES_FORM)
+    fake_writer.reply = "Wales was 99.9 (95% uncertainty interval 25.2 to 31.9)."
+    at = ask(run_app(), "Is England's COPD death rate significantly higher than Wales's?")
+    assert "No written briefing this time" in all_text(at.caption)
+    assert OVERLAP_NOTE in all_text(at.caption)

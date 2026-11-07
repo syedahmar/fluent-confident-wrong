@@ -28,8 +28,8 @@ Columns:
   result_table       the computed result, rounded as the app shows it: the unit,
                      then each place and year with its value and 95% interval
   headline           percent change only: the change, as the app's headline
-  code_notes         the notes the analysis code attached (shown in the app
-                     under the briefing, whatever the briefing says)
+  code_notes         the notes code attached, including (for a comparison) which
+                     intervals overlap; shown in the app under the briefing
   briefing_or_message  the briefing as the app would show it; or the refusal,
                      clarification or error message
   checker_problem    why the checker withheld the briefing (blank if shown)
@@ -52,7 +52,9 @@ sys.path.insert(0, str(PROJECT))   # so "briefing" can be imported when run as a
 
 from briefing.data import load                                         # noqa: E402
 from briefing.formatting import display_table                          # noqa: E402
-from briefing.pipeline import REFUSAL_MESSAGES, add_briefing, choose_and_run  # noqa: E402
+from briefing.pipeline import (  # noqa: E402
+    REFUSAL_MESSAGES, add_briefing, choose_and_run, code_notes,
+)
 
 TEST_SET_COLUMNS = ["id", "type", "question", "expected", "pair"]
 OUTPUT_COLUMNS = TEST_SET_COLUMNS + [
@@ -84,7 +86,7 @@ def summarise(result, parameters):
                      f"(95% UI {row['Lower (95% UI)']} to {row['Upper (95% UI)']})")
     return {"result_table": f"{result.unit}: " + "; ".join(parts),
             "headline": headline,
-            "code_notes": " | ".join(result.notes)}
+            "code_notes": " | ".join(code_notes(result))}
 
 
 def describe(outcome, data):

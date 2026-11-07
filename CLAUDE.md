@@ -79,7 +79,9 @@ analysis to run**. Tested Python code does every calculation.
     year or place; and, for a comparison, no claim that intervals overlap (or
     not) that contradicts code. A failed briefing is withheld, never rewritten.
   - `pipeline.py`: the path a question takes (router, validator, analysis,
-    writer, checker), shared by the app and the test-set script
+    writer, checker), shared by the app and the test-set script; also the
+    code's notes shown under every briefing (`code_notes`), which for a
+    comparison include which places' intervals overlap
 - `scripts/run_test_set.py`: runs every question in `tests/test_set.csv`
   through the whole tool (real Claude calls) and saves a results CSV with a
   blank score column for a human to fill in. It never scores answers itself.

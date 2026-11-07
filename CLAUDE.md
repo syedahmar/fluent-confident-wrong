@@ -9,8 +9,9 @@ analysis to run**. Tested Python code does every calculation.
 ## Core rules
 
 1. **The model never calculates numbers. Code does.**
-   - The model's only job is to pick one analysis from a fixed list of approved
-     analyses, along with its parameters, such as a region or year.
+   - The model has exactly two jobs: choosing one approved analysis, and
+     writing a short briefing from its computed result. Code does everything
+     else: calculating, checking, and deciding what is shown.
    - Every number, rate, total, trend and chart shown to the user comes from
      Python code in `briefing/`, never from text the model writes.
    - Check the model's choice against the approved list before running anything.

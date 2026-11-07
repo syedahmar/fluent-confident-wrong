@@ -1,0 +1,9 @@
+{
+  "name": "COPD briefing tool (Workshop 1)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": { "ghcr.io/devcontainers/features/node:1": {} },
+  "postCreateCommand": "pip install -r requirements.txt && npm install -g @anthropic-ai/claude-code",
+  "forwardPorts": [8501],
+  "portsAttributes": { "8501": { "label": "Briefing tool", "onAutoForward": "openPreview" } },
+  "customizations": { "vscode": { "extensions": ["ms-python.python"] } }
+}

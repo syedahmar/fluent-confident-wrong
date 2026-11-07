@@ -1,5 +1,7 @@
 # COPD Briefing App
 
+*This is the `complete` branch: the finished tool. The workshop starter is on `main`.*
+
 ## Purpose
 
 A small Python web app (Streamlit) that lets a public health lead ask questions

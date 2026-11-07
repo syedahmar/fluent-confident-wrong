@@ -62,10 +62,12 @@ analysis to run**. Tested Python code does every calculation.
     in defaults (recorded as assumptions), and returns a `Route`. The app runs an
     analysis only from a `Route` that passed the validator.
   - `formatting.py`: rounds result tables for display (shared by app and writer)
-  - `writer.py`: has Claude write a short briefing from ONE computed result
-    table (rounded, as displayed), its unit, assumptions and notes only; code
-    then checks every number in the briefing is in that table, plus length,
-    uncertainty wording and banned causal/forecast/recommendation words
+  - `writer.py`: only ASKS: has Claude write a short briefing from ONE computed
+    result table (rounded, as displayed), its unit, assumptions and notes only
+  - `checker.py`: only CHECKS that briefing: every number is in the table,
+    length, uncertainty wording, banned causal/forecast/recommendation words,
+    and direction words that contradict the numbers. A failed briefing is
+    withheld, never rewritten.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.

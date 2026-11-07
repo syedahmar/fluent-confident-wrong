@@ -18,7 +18,8 @@ from briefing.formatting import display_table, fmt_number as _fmt_number
 from briefing.llm import LLMError
 from briefing.router import RouteError, route
 from briefing.validator import ValidationError, check_form
-from briefing.writer import BriefingError, write_briefing
+from briefing.checker import BriefingError, check_briefing
+from briefing.writer import write_briefing
 
 MAX_LOCATIONS = 8
 
@@ -292,7 +293,9 @@ def _ask(question, data):
         # The model then describes the computed table; code checks its wording.
         with st.spinner("Writing the briefing..."):
             try:
-                outcome["briefing"] = write_briefing(outcome["result"], checked.assumptions)
+                text = write_briefing(outcome["result"], checked.assumptions)  # only asks
+                check_briefing(text, outcome["result"])                        # only checks
+                outcome["briefing"] = text
             except (LLMError, BriefingError) as e:
                 outcome["briefing_problem"] = str(e)
     return outcome

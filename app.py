@@ -11,11 +11,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from briefing.analyses import (
-    MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, trend,
+    MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, compare, percent_change, trend,
 )
 from briefing.data import DataFileError, load, load_info
 from briefing.llm import LLMError
 from briefing.router import RouteError, route
+from briefing.validator import ValidationError, check_form
 
 MAX_LOCATIONS = 8
 
@@ -99,13 +100,51 @@ def explore_tab(data):
 
     colours = palette()
     slots = colour_slots(locations)
-    value_format = ",.0f" if metric == "number" else ",.1f"
-    single_year = start == end
+    series = [(loc, results[loc].table, colours[slots[loc]]) for loc in locations]
+    st.plotly_chart(trend_figure(series, measure, metric, start, end, show_intervals),
+                    use_container_width=True)
+    if metric == "age-standardised rate":
+        st.caption(AGE_STANDARDISED_CAPTION)
 
+    for note in results[locations[0]].notes:
+        st.caption(note)
+
+    with st.expander("Show the numbers as a table"):
+        table = pd.concat(
+            [results[loc].table.assign(location=loc) for loc in locations]
+        )[["location", "year", "val", "lower", "upper"]]
+        st.dataframe(display_table(table, metric), hide_index=True,
+                     use_container_width=True)
+
+
+# ---------------------------------------------------------------- charts and tables
+# These only draw and round. Every value comes from an analysis result table.
+
+def _value_format(metric):
+    return ",.0f" if metric == "number" else ",.1f"
+
+
+def _title(measure, metric, when, where=None):
+    place = f" in {where}" if where else ""
+    return f"COPD {MEASURE_LABELS.get(measure, measure)}{place}, {METRIC_LABELS[metric]}, {when}"
+
+
+def _layout(fig, title, metric, **extra):
+    fig.update_layout(
+        title=dict(text=title, font=dict(size=16)),
+        margin=dict(t=80, l=10, r=10, b=10),
+        legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
+        **extra,
+    )
+    return fig
+
+
+def trend_figure(series, measure, metric, start, end, show_intervals=True, where=None):
+    """Line chart: `series` is a list of (location, trend table, colour)."""
+    fmt = _value_format(metric)
+    single_year = start == end
     fig = go.Figure()
-    for loc in locations:
-        t = results[loc].table
-        colour = colours[slots[loc]]
+    for loc, t, colour in series:
         if show_intervals and not single_year:
             fig.add_trace(go.Scatter(
                 x=list(t["year"]) + list(t["year"][::-1]),
@@ -123,43 +162,97 @@ def explore_tab(data):
                          color=colour, thickness=1.5, width=6,
                          visible=show_intervals and single_year),
             customdata=t[["lower", "upper"]],
-            hovertemplate=(f"{loc}: %{{y:{value_format}}} "
-                           f"(95% UI %{{customdata[0]:{value_format}}} to "
-                           f"%{{customdata[1]:{value_format}}})<extra></extra>"),
+            hovertemplate=(f"{loc}: %{{y:{fmt}}} (95% UI %{{customdata[0]:{fmt}}} to "
+                           f"%{{customdata[1]:{fmt}}})<extra></extra>"),
         ))
-
     when = str(start) if single_year else f"{start} to {end}"
-    title = f"COPD {MEASURE_LABELS.get(measure, measure)}, {METRIC_LABELS[metric]}, {when}"
-    fig.update_layout(
-        title=dict(text=title, font=dict(size=16)),
-        hovermode="x unified",
-        showlegend=len(locations) > 1,
-        legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="left", x=0),
-        margin=dict(t=80, l=10, r=10, b=10),
+    return _layout(
+        fig, _title(measure, metric, when, where), metric,
+        hovermode="x unified", showlegend=len(series) > 1,
         xaxis=dict(title="Year", tickformat="d", showgrid=False),
         yaxis=dict(title=METRIC_LABELS[metric].capitalize(), rangemode="tozero",
                    tickformat=",", separatethousands=True),
     )
-    st.plotly_chart(fig, use_container_width=True)
-    if metric == "age-standardised rate":
-        st.caption(AGE_STANDARDISED_CAPTION)
 
-    for note in results[locations[0]].notes:
-        st.caption(note)
 
-    with st.expander("Show the numbers as a table"):
-        table = pd.concat(
-            [results[loc].table.assign(location=loc) for loc in locations]
-        )[["location", "year", "val", "lower", "upper"]]
-        table = table.rename(columns={"location": "Location", "year": "Year",
-                                      "val": "Value", "lower": "Lower (95% UI)",
-                                      "upper": "Upper (95% UI)"})
-        decimals = 0 if metric == "number" else 1
-        st.dataframe(
-            table.style.format({c: f"{{:,.{decimals}f}}" for c in
-                                ["Value", "Lower (95% UI)", "Upper (95% UI)"]}),
-            hide_index=True, use_container_width=True,
-        )
+def compare_figure(table, measure, metric, year):
+    """Horizontal bars, highest at the top, with 95% uncertainty intervals."""
+    fmt = _value_format(metric)
+    colour = palette()[0]
+    fig = go.Figure(go.Bar(
+        x=table["val"], y=table["location"], orientation="h",
+        marker=dict(color=colour), width=0.6,
+        error_x=dict(type="data", symmetric=False,
+                     array=table["upper"] - table["val"],
+                     arrayminus=table["val"] - table["lower"],
+                     color="#898781", thickness=1.5, width=5),
+        customdata=table[["lower", "upper", "rank"]],
+        hovertemplate=(f"Rank %{{customdata[2]}}: %{{y}}<br>%{{x:{fmt}}} "
+                       f"(95% UI %{{customdata[0]:{fmt}}} to %{{customdata[1]:{fmt}}})"
+                       "<extra></extra>"),
+    ))
+    return _layout(
+        fig, _title(measure, metric, str(year)), metric, showlegend=False,
+        height=max(260, 70 + 45 * len(table)),
+        xaxis=dict(title=METRIC_LABELS[metric].capitalize(), rangemode="tozero",
+                   tickformat=",", separatethousands=True),
+        yaxis=dict(autorange="reversed", title=None),
+    )
+
+
+def percent_change_figure(table, measure, metric, location):
+    """The start and end values, each with its 95% uncertainty interval."""
+    fmt = _value_format(metric)
+    colour = palette()[0]
+    ends = table[table["item"].isin(["Start", "End"])]
+    years = [str(y) for y in ends["year"]]
+    fig = go.Figure(go.Scatter(
+        x=years, y=ends["val"], mode="lines+markers",
+        line=dict(color=colour, width=2, dash="dot"), marker=dict(color=colour, size=10),
+        error_y=dict(type="data", symmetric=False,
+                     array=ends["upper"] - ends["val"], arrayminus=ends["val"] - ends["lower"],
+                     color=colour, thickness=1.5, width=8),
+        customdata=ends[["lower", "upper"]],
+        hovertemplate=(f"%{{x}}: %{{y:{fmt}}} (95% UI %{{customdata[0]:{fmt}}} to "
+                       f"%{{customdata[1]:{fmt}}})<extra></extra>"),
+    ))
+    return _layout(
+        fig, _title(measure, metric, f"{years[0]} and {years[1]}", location), metric,
+        showlegend=False,
+        xaxis=dict(title="Year", type="category"),
+        yaxis=dict(title=METRIC_LABELS[metric].capitalize(), rangemode="tozero",
+                   tickformat=",", separatethousands=True),
+    )
+
+
+def _fmt_number(value, metric, sign=False):
+    if pd.isna(value):
+        return "—"
+    decimals = 0 if metric == "number" else 1
+    return f"{value:{'+' if sign else ''},.{decimals}f}"
+
+
+def display_table(table, metric):
+    """A rounded, readable copy of an analysis table (for display only)."""
+    shown = pd.DataFrame()
+    if "rank" in table:
+        shown["Rank"] = table["rank"].astype(str)
+    if "item" in table:
+        shown["Item"] = table["item"]
+    if "location" in table:
+        shown["Location"] = table["location"]
+    if "year" in table:
+        shown["Year"] = ["" if pd.isna(y) else str(int(y)) for y in table["year"]]
+    values = []
+    for item, value in zip(table.get("item", [None] * len(table)), table["val"]):
+        if item == "Percent change":
+            values.append(f"{value:+.1f}%")
+        else:
+            values.append(_fmt_number(value, metric, sign=(item == "Absolute change")))
+    shown["Value"] = values
+    shown["Lower (95% UI)"] = [_fmt_number(v, metric) for v in table["lower"]]
+    shown["Upper (95% UI)"] = [_fmt_number(v, metric) for v in table["upper"]]
+    return shown.reset_index(drop=True)
 
 
 ANALYSIS_NAMES = {"trend": "Trend over time", "compare": "Compare places",
@@ -198,16 +291,31 @@ def _choose_option(original_question, option):
     st.session_state["pending_question"] = f"{original_question}\nClarification: {option}"
 
 
+APPROVED_ANALYSES = {"trend": trend, "compare": compare, "percent_change": percent_change}
+
+
 def _ask(question, data):
+    """Ask, check, and (if approved) run. The outcome is stored, so reruns don't repeat it."""
     if not question.strip():
         return {"question": question, "notice": "Please type a question first."}
     with st.spinner("Asking Claude..."):
         try:
-            return {"question": question, "route": route(question, data)}
+            form = route(question, data)                       # the router only asks
+            checked = check_form(form, question.strip(), data)  # the validator only checks
         except LLMError as e:
             return {"question": question, "error": str(e)}
-        except RouteError as e:
-            return {"question": question, "unclear": str(e)}
+        except (RouteError, ValidationError) as e:
+            return {"question": question, "rejected": str(e)}
+
+    outcome = {"question": question, "route": checked}
+    if checked.action == "run_analysis":
+        # Tested Python code does the calculation; the model's form only chose it.
+        try:
+            outcome["result"] = APPROVED_ANALYSES[checked.analysis](
+                **checked.parameters, data=data)
+        except AnalysisError as e:
+            return {"question": question, "rejected": str(e)}
+    return outcome
 
 
 def _form_rows(r):
@@ -229,6 +337,35 @@ def _show_assumptions(assumptions):
         st.markdown("**Assumptions:** none.")
 
 
+def _show_analysis(r, analysis_result):
+    """The chart, headline (percent change only) and table for an approved analysis."""
+    p, table = r.parameters, analysis_result.table
+    st.subheader(analysis_result.description)
+
+    if r.analysis == "trend":
+        fig = trend_figure([(p["location"], table, palette()[0])], p["measure"],
+                           p["metric"], p["start_year"], p["end_year"], where=p["location"])
+    elif r.analysis == "compare":
+        fig = compare_figure(table, p["measure"], p["metric"], p["year"])
+    else:
+        rows = table.set_index("item")
+        unit = "" if p["metric"] == "number" else " per 100,000"
+        st.markdown(
+            f"**{rows.loc['Percent change', 'val']:+.1f}%** from {p['start_year']} to "
+            f"{p['end_year']} (from {_fmt_number(rows.loc['Start', 'val'], p['metric'])} to "
+            f"{_fmt_number(rows.loc['End', 'val'], p['metric'])}{unit})."
+        )
+        fig = percent_change_figure(table, p["measure"], p["metric"], p["location"])
+    st.plotly_chart(fig, use_container_width=True)
+    if p["metric"] == "age-standardised rate":
+        st.caption(AGE_STANDARDISED_CAPTION)
+
+    st.dataframe(display_table(table, p["metric"]), hide_index=True,
+                 use_container_width=True)
+    for note in analysis_result.notes:
+        st.caption(note)
+
+
 def _show_result(result, data):
     st.markdown("**You asked:**")
     st.text(result["question"])
@@ -239,12 +376,12 @@ def _show_result(result, data):
     if "error" in result:
         st.error(f"**Could not ask Claude.** {result['error']}")
         return
-    if "unclear" in result:
+    if "rejected" in result:
         st.warning(
-            "**Claude's answer could not be accepted safely, so nothing will be run.** "
+            "**Refused: Claude's answer did not pass the checks, so nothing was run.** "
             "Try rephrasing the question."
         )
-        st.caption(f"Details: {result['unclear']}")
+        st.markdown(f"**Problem found:** {result['rejected']}")
         return
 
     r = result["route"]
@@ -252,11 +389,11 @@ def _show_result(result, data):
         st.success(f"Claude chose an analysis: **{ANALYSIS_NAMES[r.analysis]}**")
         if r.explanation:
             st.caption(short(r.explanation))
-        with st.expander("The filled-in form", expanded=True):
+        with st.expander("The filled-in form and assumptions"):
             st.table(pd.DataFrame(_form_rows(r), columns=["Setting", "Value"])
                      .set_index("Setting"))
             _show_assumptions(r.assumptions)
-        st.info("The analysis has not been run yet. That comes in the next stage.")
+        _show_analysis(r, result["result"])
 
     elif r.action == "refuse":
         first, last = int(data["year"].min()), int(data["year"].max())

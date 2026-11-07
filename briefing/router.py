@@ -1,17 +1,15 @@
-"""Turn a user's question into a choice of ONE approved analysis.
+"""Ask the model to choose ONE approved analysis for a user's question.
 
 The language model only fills in a form (a JSON schema): which action to take,
 which analysis, and which settings. It never answers the question and never
-produces numbers. Python then checks the form, fills in standard defaults,
-and returns a Route. The app runs the analysis from that Route.
+produces numbers. This module only ASKS; validator.py CHECKS the form, fills
+in standard defaults and returns a Route. The app runs the analysis from that.
 
-    route(question, dataset) -> Route        (or raises RouteError / LLMError)
+    route(question, dataset) -> the model's filled-in form (a dictionary)
+                                (or raises RouteError / LLMError)
 """
 
-import re
-from dataclasses import dataclass, field
-
-from briefing.analyses import DEFAULT_METRIC, METRIC_LABELS, METRICS
+from briefing.analyses import METRIC_LABELS, METRICS
 from briefing.llm import ask_structured
 
 ACTIONS = ["run_analysis", "refuse", "clarify"]
@@ -29,10 +27,6 @@ PARAMETER_FIELDS = ["measure", "metric", "location", "locations",
 
 MAX_QUESTION_LENGTH = 1000
 
-# Numbers the model may mention besides years: "per 100,000" and "95% interval".
-_ALWAYS_ALLOWED_NUMBERS = {"100000", "95"}
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
-
 MEASURE_DESCRIPTIONS = {
     "Deaths": "deaths from COPD",
     "DALYs": "disability-adjusted life years: years of healthy life lost to COPD, "
@@ -48,20 +42,7 @@ METRIC_DESCRIPTIONS = {
 
 
 class RouteError(ValueError):
-    """The model's form could not be accepted. The app must not guess instead."""
-
-
-@dataclass(frozen=True)
-class Route:
-    """A checked decision about what to do with a question."""
-    action: str                                  # run_analysis, refuse or clarify
-    analysis: str | None = None                  # for run_analysis
-    parameters: dict = field(default_factory=dict)  # ready to pass to the analysis
-    assumptions: tuple = ()                      # every interpretation, model's and code's
-    refusal_reason: str | None = None            # for refuse
-    explanation: str = ""                        # the model's own short explanation
-    clarification_question: str | None = None    # for clarify
-    clarification_options: tuple = ()            # for clarify: 2 to 4 options
+    """The question cannot be sent to the model (empty or too long)."""
 
 
 # ---------------------------------------------------------------- the form
@@ -216,12 +197,13 @@ def _place_guidance(locations):
 # ---------------------------------------------------------------- route()
 
 def route(question, dataset, ask=None):
-    """Ask the model to fill in the form for `question`, check it, and return a Route.
+    """Ask the model to fill in the form for `question` and return it, unchecked.
 
+    Pass the result to validator.check_form() before using it.
     `ask` is the function that talks to the model (default: llm.ask_structured,
     looked up at call time so tests can replace it with a fake).
-    Raises RouteError if the form cannot be accepted, and LLMError if Claude
-    cannot be reached.
+    Raises RouteError if the question is empty or too long, and LLMError if
+    Claude cannot be reached.
     """
     ask = ask or ask_structured
     if not isinstance(question, str) or not question.strip():
@@ -237,150 +219,4 @@ def route(question, dataset, ask=None):
         build_schema(dataset),
         system_prompt=build_instructions(dataset),
     )
-    return check_form(form, question, dataset)
-
-
-def check_form(form, question, dataset):
-    """Check the model's form against the rules and the data; fill in defaults."""
-    if not isinstance(form, dict):
-        raise RouteError("The model did not return a form.")
-
-    action = form.get("action")
-    if action not in ACTIONS:
-        raise RouteError(f"Unknown action {action!r}.")
-
-    explanation = form.get("explanation")
-    explanation = explanation.strip() if isinstance(explanation, str) else ""
-    assumptions = form.get("assumptions") or []
-    if not isinstance(assumptions, list) or not all(isinstance(a, str) for a in assumptions):
-        raise RouteError("The assumptions were not a list of sentences.")
-    assumptions = [a.strip() for a in assumptions if a.strip()]
-
-    if action == "refuse":
-        reason = form.get("refusal_reason")
-        if reason not in REFUSAL_REASONS:
-            raise RouteError(f"Refusal without a valid reason ({reason!r}).")
-        _check_no_invented_numbers([explanation, *assumptions], question, dataset, [])
-        return Route("refuse", refusal_reason=reason, explanation=explanation,
-                     assumptions=tuple(assumptions))
-
-    if action == "clarify":
-        q = form.get("clarification_question")
-        options = form.get("clarification_options")
-        if not isinstance(q, str) or not q.strip():
-            raise RouteError("Clarification without a question.")
-        if (not isinstance(options, list) or not 2 <= len(options) <= 4
-                or not all(isinstance(o, str) and o.strip() for o in options)
-                or len({o.strip() for o in options}) != len(options)):
-            raise RouteError("A clarification needs 2 to 4 different options.")
-        options = [o.strip() for o in options]
-        _check_no_invented_numbers([explanation, q, *options, *assumptions],
-                                   question, dataset, [])
-        return Route("clarify", explanation=explanation, assumptions=tuple(assumptions),
-                     clarification_question=q.strip(),
-                     clarification_options=tuple(options))
-
-    # action == "run_analysis"
-    analysis = form.get("analysis")
-    if analysis not in ANALYSES:
-        raise RouteError(f"Unknown or missing analysis {analysis!r}.")
-    given = form.get("parameters")
-    if not isinstance(given, dict):
-        raise RouteError("The settings were missing.")
-
-    wanted = ANALYSIS_FIELDS[analysis]
-    stray = [f for f in PARAMETER_FIELDS
-             if f not in wanted and given.get(f) not in (None, [])]
-    if stray:
-        raise RouteError(
-            f"The {analysis} analysis does not take: {', '.join(stray)}.")
-
-    parameters, defaults_used = _check_parameters(analysis, given, dataset)
-    years = [v for k, v in parameters.items() if k.endswith("year")]
-    _check_no_invented_numbers([explanation, *assumptions], question, dataset, years)
-
-    return Route("run_analysis", analysis=analysis, parameters=parameters,
-                 assumptions=tuple(assumptions + defaults_used), explanation=explanation)
-
-
-# ---------------------------------------------------------------- checks
-
-def _check_parameters(analysis, given, dataset):
-    """Check each setting against the data and fill in defaults (recorded as assumptions)."""
-    measures = set(dataset["measure"])
-    locations = set(dataset["location"])
-    first, last = int(dataset["year"].min()), int(dataset["year"].max())
-    defaults_used = []
-    params = {}
-
-    measure = given.get("measure")
-    if measure not in measures:
-        raise RouteError(f"Missing or unknown measure {measure!r}.")
-    params["measure"] = measure
-
-    metric = given.get("metric")
-    if metric is None:
-        metric = DEFAULT_METRIC
-        defaults_used.append(
-            "Metric not stated: used the age-standardised rate per 100,000 (standard default).")
-    elif metric not in METRICS:
-        raise RouteError(f"Unknown metric {metric!r}.")
-    params["metric"] = metric
-
-    def year_or_default(name, default, which):
-        value = given.get(name)
-        if value is None:
-            label = name.replace("_", " ").capitalize()
-            defaults_used.append(
-                f"{label} not stated: used {default}, the {which} year in the data.")
-            return default
-        if isinstance(value, bool) or not isinstance(value, int) or not first <= value <= last:
-            raise RouteError(f"{name} {value!r} is not a year in the data ({first}-{last}).")
-        return value
-
-    if analysis == "compare":
-        chosen = given.get("locations")
-        if not isinstance(chosen, list) or len(chosen) < 2:
-            raise RouteError("Compare needs at least 2 locations.")
-        if len(set(chosen)) != len(chosen):
-            raise RouteError("A location was listed more than once.")
-        unknown = [loc for loc in chosen if loc not in locations]
-        if unknown:
-            raise RouteError(f"Unknown location(s): {', '.join(map(str, unknown))}.")
-        params["locations"] = list(chosen)
-        params["year"] = year_or_default("year", last, "latest")
-    else:
-        location = given.get("location")
-        if location not in locations:
-            raise RouteError(f"Missing or unknown location {location!r}.")
-        params["location"] = location
-        params["start_year"] = year_or_default("start_year", first, "first")
-        params["end_year"] = year_or_default("end_year", last, "latest")
-        if analysis == "trend" and params["start_year"] > params["end_year"]:
-            raise RouteError("The start year is after the end year.")
-        if analysis == "percent_change" and params["start_year"] >= params["end_year"]:
-            raise RouteError("The start year must be before the end year.")
-
-    ordered = {name: params[name] for name in ANALYSIS_FIELDS[analysis]}
-    return ordered, defaults_used
-
-
-def _numbers_in(text):
-    return {n.replace(",", "") for n in _NUMBER.findall(text)}
-
-
-def _check_no_invented_numbers(texts, question, dataset, years):
-    """Reject the form if the model's text contains numbers it was not given.
-
-    Allowed: numbers in the user's question, the years being analysed, the data's
-    first and last year, and the fixed "100,000" and "95" (per 100,000; 95% interval).
-    """
-    allowed = (_numbers_in(question) | {str(y) for y in years}
-               | {str(int(dataset["year"].min())), str(int(dataset["year"].max()))}
-               | _ALWAYS_ALLOWED_NUMBERS)
-    for text in texts:
-        invented = _numbers_in(text) - allowed
-        if invented:
-            raise RouteError(
-                "The model's wording contained numbers that did not come from the "
-                f"question or the data's years ({', '.join(sorted(invented))}).")
+    return form

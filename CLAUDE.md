@@ -53,7 +53,10 @@ analysis to run**. Tested Python code does every calculation.
   - `data.py`: loads and checks the GBD extract
   - `analyses.py`: the three approved analyses (trend, compare, percent_change)
   - `llm.py`: asks Claude through `claude -p` (text or a filled-in form)
-  - `router.py`: has Claude choose an analysis by filling in a form, then checks it
+  - `router.py`: only ASKS: has Claude choose an analysis by filling in a form
+  - `validator.py`: only CHECKS that form against the rules and the data, fills
+    in defaults (recorded as assumptions), and returns a `Route`. The app runs an
+    analysis only from a `Route` that passed the validator.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.
@@ -77,13 +80,5 @@ Tests marked `live` make real calls to Claude and are left out of a normal
 
 ## Planned changes
 
-- **Move the data checks from `router.py` into a new `validator.py`**
-  (requested 2026-11-07; do this at the validator stage, before adding any
-  new checks). Afterwards **the router only asks the model and the validator
-  only checks.**
-  - Stays in `router.py`: `route()`, `build_schema()`, `build_instructions()`.
-  - Moves to `validator.py`: `check_form()`, `_check_parameters()`,
-    `_check_no_invented_numbers()` (form consistency, values in the data, year
-    order, defaults filled and recorded, invented-number rejection), with
-    their tests from `tests/test_router.py`.
-  - Keep behaviour identical and all tests passing throughout the move.
+None at the moment. (Done 2026-11-07: the data checks moved from `router.py`
+into `validator.py`, so the router only asks and the validator only checks.)

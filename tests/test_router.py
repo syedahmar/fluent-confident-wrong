@@ -1,16 +1,15 @@
-"""Tests for briefing/router.py.
+"""Tests for briefing/router.py: building the instructions and form, and asking.
 
-Most tests use a FAKE model that returns a form written in the test, so they
-check the router's own rules: no real calls, same result every time.
-The live tests at the end ask the real model and only run with:  pytest -m live
+These use a FAKE model, so no real calls are made. The tests for checking the
+model's form are in tests/test_validator.py. The live tests at the end ask the
+real model (then check its form) and only run with:  pytest -m live
 """
 
 import pandas as pd
 import pytest
 
-from briefing.router import (
-    Route, RouteError, build_instructions, build_schema, check_form, route,
-)
+from briefing.router import RouteError, build_instructions, build_schema, route
+from briefing.validator import check_form
 
 # A tiny made-up dataset: places A, B, C; years 2000-2005; two measures.
 SMALL = pd.DataFrame(
@@ -121,157 +120,6 @@ def test_empty_or_overlong_question_is_refused_without_asking(question):
     assert fake.calls == []
 
 
-# ================================================= run_analysis: accepted forms
-
-def test_trend_with_years_given():
-    r = check(form(analysis="trend", measure="Deaths", location="A", metric="number",
-                   start_year=2001, end_year=2004, assumptions=["'changed' taken as trend"]),
-              "How has A changed 2001 to 2004?")
-    assert r == Route("run_analysis", analysis="trend",
-                      parameters=dict(measure="Deaths", location="A", metric="number",
-                                      start_year=2001, end_year=2004),
-                      assumptions=("'changed' taken as trend",),
-                      explanation="Chosen because it fits.")
-
-
-def test_trend_defaults_are_filled_and_recorded():
-    r = check(form(analysis="trend", measure="Deaths", location="A"))
-    assert r.parameters == dict(measure="Deaths", location="A",
-                                metric="age-standardised rate",
-                                start_year=2000, end_year=2005)
-    assert r.assumptions == (
-        "Metric not stated: used the age-standardised rate per 100,000 (standard default).",
-        "Start year not stated: used 2000, the first year in the data.",
-        "End year not stated: used 2005, the latest year in the data.",
-    )
-
-
-def test_compare_defaults_to_latest_year():
-    r = check(form(analysis="compare", measure="Prevalence", locations=["B", "A"]))
-    assert r.parameters == dict(measure="Prevalence", locations=["B", "A"], year=2005,
-                                metric="age-standardised rate")
-    assert "Year not stated: used 2005, the latest year in the data." in r.assumptions
-
-
-def test_percent_change_since_a_year():
-    r = check(form(analysis="percent_change", measure="Deaths", location="C",
-                   start_year=2002), "By how much has C changed since 2002?")
-    assert r.parameters == dict(measure="Deaths", location="C", start_year=2002,
-                                end_year=2005, metric="age-standardised rate")
-
-
-def test_long_explanation_is_accepted():
-    long = "This is a long explanation. " * 10
-    r = check(form(analysis="trend", measure="Deaths", location="A", explanation=long))
-    assert r.explanation == long.strip()
-
-
-# ================================================= run_analysis: rejected forms
-
-@pytest.mark.parametrize("bad, message", [
-    (form(analysis="forecast", measure="Deaths", location="A"), "Unknown or missing analysis"),
-    (form(analysis=None, measure="Deaths", location="A"), "Unknown or missing analysis"),
-    (form(analysis="trend", location="A"), "unknown measure"),
-    (form(analysis="trend", measure="Asthma", location="A"), "unknown measure 'Asthma'"),
-    (form(analysis="trend", measure="Deaths"), "unknown location"),
-    (form(analysis="trend", measure="Deaths", location="India"), "unknown location 'India'"),
-    (form(analysis="trend", measure="Deaths", location="A", metric="crude"), "Unknown metric"),
-    (form(analysis="trend", measure="Deaths", location="A", start_year=1999), "not a year in the data"),
-    (form(analysis="trend", measure="Deaths", location="A", end_year=2030), "not a year in the data"),
-    (form(analysis="trend", measure="Deaths", location="A", start_year=2004, end_year=2001), "after the end year"),
-    (form(analysis="trend", measure="Deaths", location="A", year=2003), "does not take: year"),
-    (form(analysis="trend", measure="Deaths", location="A", locations=["A", "B"]), "does not take: locations"),
-    (form(analysis="compare", measure="Deaths", locations=["A"]), "at least 2 locations"),
-    (form(analysis="compare", measure="Deaths", locations=["A", "A"]), "more than once"),
-    (form(analysis="compare", measure="Deaths", locations=["A", "Z"]), "Unknown location"),
-    (form(analysis="compare", measure="Deaths", locations=["A", "B"], location="A"), "does not take: location"),
-    (form(analysis="compare", measure="Deaths", locations=["A", "B"], start_year=2001), "does not take: start_year"),
-    (form(analysis="percent_change", measure="Deaths", location="A", start_year=2003, end_year=2003), "must be before"),
-    (form(analysis="percent_change", measure="Deaths", location="A", start_year=2005), "must be before"),
-    ({"action": "answer"}, "Unknown action"),
-    ("not a form", "did not return a form"),
-    ({**form(analysis="trend", measure="Deaths", location="A"), "parameters": None}, "settings were missing"),
-    (form(analysis="trend", measure="Deaths", location="A", assumptions="not a list"), "assumptions"),
-])
-def test_bad_forms_are_rejected(bad, message):
-    with pytest.raises(RouteError, match=message):
-        check(bad)
-
-
-# ================================================= numbers in the model's wording
-
-@pytest.mark.parametrize("text", [
-    "Deaths fell by 22% in A.",
-    "A has about 1,500 deaths a year.",
-    "The rate is 33.9 per 100,000.",
-])
-def test_invented_numbers_are_rejected(text):
-    with pytest.raises(RouteError, match="numbers"):
-        check(form(analysis="trend", measure="Deaths", location="A", explanation=text))
-    with pytest.raises(RouteError, match="numbers"):
-        check(form(analysis="trend", measure="Deaths", location="A", assumptions=[text]))
-
-
-def test_invented_numbers_rejected_in_refusals_and_clarifications_too():
-    with pytest.raises(RouteError, match="numbers"):
-        check(form("refuse", refusal_reason="causal", explanation="Deaths rose 12% for reasons."))
-    with pytest.raises(RouteError, match="numbers"):
-        check(form("clarify", clarification_question="Which of 7 measures?",
-                   clarification_options=["Deaths", "Prevalence"]))
-
-
-def test_allowed_numbers_are_accepted():
-    # Years in the question, the data's first/last year, 100,000 and 95 are fine.
-    r = check(form(analysis="trend", measure="Deaths", location="A", start_year=2002,
-                   explanation="A trend from 2002 to 2005 as a rate per 100,000 with 95% intervals.",
-                   assumptions=["'since 2002' taken as start year 2002", "Data begin in 2000."]),
-              "How has A changed since 2002?")
-    assert r.analysis == "trend"
-
-
-# ================================================= refuse
-
-@pytest.mark.parametrize("reason", ["forecast", "causal", "outside_data", "not_an_analysis"])
-def test_refusals_are_accepted(reason):
-    r = check(form("refuse", refusal_reason=reason, explanation="This cannot be answered."))
-    assert r == Route("refuse", refusal_reason=reason, explanation="This cannot be answered.")
-
-
-@pytest.mark.parametrize("reason", [None, "too_hard"])
-def test_refusal_needs_a_valid_reason(reason):
-    with pytest.raises(RouteError, match="valid reason"):
-        check(form("refuse", refusal_reason=reason))
-
-
-def test_refusal_ignores_any_settings_filled_in():
-    r = check(form("refuse", refusal_reason="forecast", measure="Deaths", location="A"))
-    assert r.parameters == {} and r.analysis is None
-
-
-# ================================================= clarify
-
-def test_clarify_is_accepted():
-    r = check(form("clarify", clarification_question="Which measure do you mean?",
-                   clarification_options=["Deaths", "DALYs", "Prevalence"]))
-    assert r.action == "clarify"
-    assert r.clarification_question == "Which measure do you mean?"
-    assert r.clarification_options == ("Deaths", "DALYs", "Prevalence")
-
-
-@pytest.mark.parametrize("question, options", [
-    (None, ["Deaths", "DALYs"]),
-    ("  ", ["Deaths", "DALYs"]),
-    ("Which?", None),
-    ("Which?", ["Deaths"]),
-    ("Which?", ["a", "b", "c", "d", "e"]),
-    ("Which?", ["Deaths", "Deaths"]),
-    ("Which?", ["Deaths", ""]),
-])
-def test_bad_clarifications_are_rejected(question, options):
-    with pytest.raises(RouteError):
-        check(form("clarify", clarification_question=question, clarification_options=options))
-
-
 # ================================================= live (opt-in): the real model
 
 LIVE_CASES = [
@@ -304,7 +152,7 @@ def real_data(require_data_file):
 @pytest.mark.live
 @pytest.mark.parametrize("question, action, detail", LIVE_CASES)
 def test_live_routing(real_data, question, action, detail):
-    r = route(question, real_data)
+    r = check_form(route(question, real_data), question, real_data)
     assert r.action == action, (r.action, r.explanation)
     if action == "run_analysis":
         assert r.analysis == detail, r

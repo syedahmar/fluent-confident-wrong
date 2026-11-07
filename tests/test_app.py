@@ -109,12 +109,20 @@ def ask(at, question):
     return at
 
 
-def test_chosen_analysis_shows_filled_in_form_but_does_not_run(fake_model):
+def charts(at):
+    return at.get("plotly_chart")   # the Explore tab always has 1; the Ask tab adds 1
+
+
+def result_table(at):
+    return at.dataframe[-1].value   # the Ask tab's result table is the last one
+
+
+def test_chosen_analysis_shows_form_and_runs_it(fake_model):
     fake = fake_model(TREND_FORM)
     at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
     assert "How has the COPD death rate in Scotland changed since 2000?" in fake.prompts[0]
     assert "Claude chose an analysis: **Trend over time**" in all_text(at.success)
-    assert at.expander[-1].label == "The filled-in form"
+    assert any(e.label == "The filled-in form and assumptions" for e in at.expander)
     form_table = at.table[0].value
     assert form_table.loc["Measure", "Value"] == "Deaths"
     assert form_table.loc["Location", "Value"] == "Scotland"
@@ -123,8 +131,65 @@ def test_chosen_analysis_shows_filled_in_form_but_does_not_run(fake_model):
     shown = all_text(at.markdown)
     assert "'how has it changed' taken as a yearly trend" in shown          # model's
     assert "End year not stated: used 2023, the latest year in the data." in shown  # code's
-    assert "has not been run yet" in all_text(at.info)
-    assert len(at.get("plotly_chart")) == 1   # only the Explore tab's chart
+
+    # The analysis ran: a chart and a table of yearly values.
+    assert len(charts(at)) == 2
+    table = result_table(at)
+    assert list(table["Year"]) == [str(y) for y in range(2000, 2024)]
+    # Line 1726 of gbd_copd_v1.csv: 2023 = 26.426..., interval 23.609... to 29.571...
+    last = table.iloc[-1]
+    assert (last["Value"], last["Lower (95% UI)"], last["Upper (95% UI)"]) == ("26.4", "23.6", "29.6")
+    assert "lower and upper are the 95% uncertainty interval" in all_text(at.caption)
+    assert "adjust for differences in age structure" in all_text(at.caption)
+
+
+COMPARE_FORM = model_form(
+    "run_analysis", "compare", measure="Deaths",
+    locations=["England", "Scotland", "Wales", "Northern Ireland"], year=2023)
+PERCENT_FORM = model_form(
+    "run_analysis", "percent_change", measure="Deaths", location="Scotland",
+    start_year=1990, end_year=2023)
+
+
+def test_compare_runs_and_shows_ranked_table(fake_model):
+    fake_model(COMPARE_FORM)
+    at = ask(run_app(), "Compare COPD death rates across the UK nations")
+    assert len(charts(at)) == 2
+    table = result_table(at)
+    assert list(table["Rank"]) == ["1", "2", "3", "4"]
+    assert sorted(table["Location"]) == sorted(["England", "Scotland", "Wales", "Northern Ireland"])
+    assert "Where uncertainty intervals overlap" in all_text(at.caption)
+
+
+def test_percent_change_runs_and_shows_headline(fake_model):
+    fake_model(PERCENT_FORM)
+    at = ask(run_app(), "By how much did the COPD death rate in Scotland change from 1990 to 2023?")
+    # Lines 34 and 1726 of the CSV: 33.97... -> 26.43..., worked out by hand as -22.21%.
+    assert ("**-22.2%** from 1990 to 2023 (from 34.0 to 26.4 per 100,000)."
+            in all_text(at.markdown))
+    table = result_table(at).set_index("Item")
+    assert table.loc["Percent change", "Value"] == "-22.2%"
+    assert table.loc["Percent change", "Lower (95% UI)"] == "—"
+    assert "cannot be calculated from the published intervals" in all_text(at.caption)
+    assert len(charts(at)) == 2
+
+
+def test_india_refused_by_claude_is_shown_as_refusal(fake_model):
+    fake_model(model_form("refuse", refusal_reason="outside_data",
+                          explanation="India isn't one of the available locations."))
+    at = ask(run_app(), "How many COPD deaths were there in India in 2020?")
+    assert "isn't in the data" in all_text(at.warning)
+    assert "India isn't one of the available locations." in all_text(at.markdown)
+    assert len(charts(at)) == 1
+
+
+def test_india_slipped_into_the_form_is_caught_by_the_validator(fake_model):
+    # Belt and braces: even if a form named India, the validator refuses it.
+    fake_model(model_form("run_analysis", "trend", measure="Deaths", location="India"))
+    at = ask(run_app(), "COPD deaths in India")
+    assert "did not pass the checks, so nothing was run" in all_text(at.warning)
+    assert "Missing or unknown location 'India'" in all_text(at.markdown)
+    assert len(charts(at)) == 1
 
 
 def test_refusal_shows_reason_and_suggested_alternative(fake_model):
@@ -188,8 +253,10 @@ def test_problems_reaching_claude_show_plain_message_not_a_crash(fake_model, pro
 def test_unacceptable_form_is_not_run_or_guessed(fake_model):
     fake_model(model_form("run_analysis", "trend", measure="Deaths"))   # no location
     at = ask(run_app(), "How has the COPD death rate changed?")
-    assert "could not be accepted safely, so nothing will be run" in all_text(at.warning)
+    assert "did not pass the checks, so nothing was run" in all_text(at.warning)
+    assert "Missing or unknown location None" in all_text(at.markdown)
     assert len(at.success) == 0
+    assert len(charts(at)) == 1
 
 
 def test_empty_question_does_not_ask_claude(fake_model):

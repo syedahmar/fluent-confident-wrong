@@ -15,3 +15,6 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Test-set run results (scripts/run_test_set.py); scored runs worth keeping go in evaluation/
+results/

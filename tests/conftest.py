@@ -3,6 +3,23 @@
 import pytest
 
 import briefing.data
+import briefing.llm
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude_calls(request, monkeypatch):
+    """In normal (non-live) tests, any attempt to run the real `claude` fails loudly.
+
+    Tests that need Claude replies use fakes. Only tests marked `live` may make
+    real calls (run with: pytest -m live).
+    """
+    if request.node.get_closest_marker("live"):
+        return
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("A non-live test tried to call the real Claude Code. "
+                             "Use a fake model, or mark the test @pytest.mark.live.")
+    monkeypatch.setattr(briefing.llm.subprocess, "run", refuse)
 
 
 @pytest.fixture(scope="session")

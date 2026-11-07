@@ -55,6 +55,8 @@ class Result:
     table: pd.DataFrame
     description: str
     notes: tuple = field(default_factory=tuple)
+    unit: str = ""      # e.g. "deaths per 100,000 population (age-standardised)"
+    metric: str = ""    # one of METRICS, e.g. "age-standardised rate"
 
 
 @lru_cache(maxsize=1)
@@ -123,6 +125,19 @@ def _select(data, measure, metric, locations, years):
     return rows
 
 
+UNIT_NOUNS = {"Deaths": "deaths", "DALYs": "DALYs",
+              "Prevalence": "people living with COPD"}
+
+
+def unit_for(measure, metric):
+    """The unit of the values, in words."""
+    noun = UNIT_NOUNS.get(measure, measure)
+    if metric == "number":
+        return f"number of {noun}"
+    kind = "age-standardised" if metric == "age-standardised rate" else "all ages, not age-standardised"
+    return f"{noun} per 100,000 population ({kind})"
+
+
 def _describe(measure, metric, where, when):
     what = MEASURE_LABELS.get(measure, measure)
     return f"COPD {what}, {METRIC_LABELS[metric]}: {where}, {when}"
@@ -160,7 +175,8 @@ def trend(measure, location, metric=DEFAULT_METRIC, start_year=None,
     if metric == "number":
         notes.append(NUMBER_NOTE)
     when = str(start_year) if start_year == end_year else f"{start_year}-{end_year}"
-    return Result(table, _describe(measure, metric, location, when), tuple(notes))
+    return Result(table, _describe(measure, metric, location, when), tuple(notes),
+                  unit=unit_for(measure, metric), metric=metric)
 
 
 def compare(measure, locations, year, metric=DEFAULT_METRIC, *, data=None):
@@ -187,7 +203,8 @@ def compare(measure, locations, year, metric=DEFAULT_METRIC, *, data=None):
     if metric == "number":
         notes.append(NUMBER_NOTE)
     where = ", ".join(locations)
-    return Result(table, _describe(measure, metric, where, str(year)), tuple(notes))
+    return Result(table, _describe(measure, metric, where, str(year)), tuple(notes),
+                  unit=unit_for(measure, metric), metric=metric)
 
 
 def percent_change(measure, location, start_year, end_year,
@@ -227,4 +244,5 @@ def percent_change(measure, location, start_year, end_year,
     if metric == "number":
         notes.append(NUMBER_NOTE)
     when = f"change from {start_year} to {end_year}"
-    return Result(table, _describe(measure, metric, location, when), tuple(notes))
+    return Result(table, _describe(measure, metric, location, when), tuple(notes),
+                  unit=unit_for(measure, metric), metric=metric)

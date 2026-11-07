@@ -310,3 +310,26 @@ def test_real_data_rejects_unknown_place_and_year():
         trend("Deaths", "Scotlnd")
     with pytest.raises(AnalysisError, match=r"outside the data \(1990-2023\)"):
         compare("Deaths", UK_NATIONS, 2024)
+
+
+# ---------------------------------------------------------------- unit and metric
+
+@pytest.mark.parametrize("measure, metric, unit", [
+    ("Deaths", "age-standardised rate", "deaths per 100,000 population (age-standardised)"),
+    ("Deaths", "all-ages rate", "deaths per 100,000 population (all ages, not age-standardised)"),
+    ("Deaths", "number", "number of deaths"),
+    ("DALYs", "age-standardised rate", "DALYs per 100,000 population (age-standardised)"),
+    ("DALYs", "number", "number of DALYs"),
+])
+def test_results_state_their_unit_and_metric(small, measure, metric, unit):
+    for result in [trend(measure, "A", metric, data=small),
+                   compare(measure, ["A", "B"], 2000, metric, data=small),
+                   percent_change(measure, "A", 2000, 2002, metric, data=small)]:
+        assert result.unit == unit
+        assert result.metric == metric
+
+
+@real_data
+def test_prevalence_unit_on_real_data():
+    r = trend("Prevalence", "Wales", "number", 2020, 2023)
+    assert r.unit == "number of people living with COPD"

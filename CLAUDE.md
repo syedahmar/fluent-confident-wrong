@@ -16,8 +16,11 @@ analysis to run**. Tested Python code does every calculation.
    - Check the model's choice against the approved list before running anything.
      If the choice isn't on the list, or its parameters are invalid, refuse the
      request and tell the user. Never fall back to letting the model answer.
-   - Never ask the model to summarise, round, compare or restate numbers in its
-     own words.
+   - The model may write a short briefing **only** from a computed result
+     table, rounded as displayed, using numbers copied exactly from it. Code
+     must check every number in the briefing against that table and withhold
+     the briefing if any check fails. The model must never calculate, round or
+     compare numbers.
 
 2. **Every analysis function needs tests.**
    - Every function in `briefing/` that calculates something must have pytest
@@ -57,6 +60,11 @@ analysis to run**. Tested Python code does every calculation.
   - `validator.py`: only CHECKS that form against the rules and the data, fills
     in defaults (recorded as assumptions), and returns a `Route`. The app runs an
     analysis only from a `Route` that passed the validator.
+  - `formatting.py`: rounds result tables for display (shared by app and writer)
+  - `writer.py`: has Claude write a short briefing from ONE computed result
+    table (rounded, as displayed), its unit, assumptions and notes only; code
+    then checks every number in the briefing is in that table, plus length,
+    uncertainty wording and banned causal/forecast/recommendation words
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.

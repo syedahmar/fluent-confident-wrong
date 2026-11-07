@@ -14,9 +14,11 @@ from briefing.analyses import (
     MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, compare, percent_change, trend,
 )
 from briefing.data import DataFileError, load, load_info
+from briefing.formatting import display_table, fmt_number as _fmt_number
 from briefing.llm import LLMError
 from briefing.router import RouteError, route
 from briefing.validator import ValidationError, check_form
+from briefing.writer import BriefingError, write_briefing
 
 MAX_LOCATIONS = 8
 
@@ -102,7 +104,7 @@ def explore_tab(data):
     slots = colour_slots(locations)
     series = [(loc, results[loc].table, colours[slots[loc]]) for loc in locations]
     st.plotly_chart(trend_figure(series, measure, metric, start, end, show_intervals),
-                    use_container_width=True)
+                    width="stretch")
     if metric == "age-standardised rate":
         st.caption(AGE_STANDARDISED_CAPTION)
 
@@ -114,7 +116,7 @@ def explore_tab(data):
             [results[loc].table.assign(location=loc) for loc in locations]
         )[["location", "year", "val", "lower", "upper"]]
         st.dataframe(display_table(table, metric), hide_index=True,
-                     use_container_width=True)
+                     width="stretch")
 
 
 # ---------------------------------------------------------------- charts and tables
@@ -225,34 +227,6 @@ def percent_change_figure(table, measure, metric, location):
     )
 
 
-def _fmt_number(value, metric, sign=False):
-    if pd.isna(value):
-        return "—"
-    decimals = 0 if metric == "number" else 1
-    return f"{value:{'+' if sign else ''},.{decimals}f}"
-
-
-def display_table(table, metric):
-    """A rounded, readable copy of an analysis table (for display only)."""
-    shown = pd.DataFrame()
-    if "rank" in table:
-        shown["Rank"] = table["rank"].astype(str)
-    if "item" in table:
-        shown["Item"] = table["item"]
-    if "location" in table:
-        shown["Location"] = table["location"]
-    if "year" in table:
-        shown["Year"] = ["" if pd.isna(y) else str(int(y)) for y in table["year"]]
-    values = []
-    for item, value in zip(table.get("item", [None] * len(table)), table["val"]):
-        if item == "Percent change":
-            values.append(f"{value:+.1f}%")
-        else:
-            values.append(_fmt_number(value, metric, sign=(item == "Absolute change")))
-    shown["Value"] = values
-    shown["Lower (95% UI)"] = [_fmt_number(v, metric) for v in table["lower"]]
-    shown["Upper (95% UI)"] = [_fmt_number(v, metric) for v in table["upper"]]
-    return shown.reset_index(drop=True)
 
 
 ANALYSIS_NAMES = {"trend": "Trend over time", "compare": "Compare places",
@@ -315,6 +289,12 @@ def _ask(question, data):
                 **checked.parameters, data=data)
         except AnalysisError as e:
             return {"question": question, "rejected": str(e)}
+        # The model then describes the computed table; code checks its wording.
+        with st.spinner("Writing the briefing..."):
+            try:
+                outcome["briefing"] = write_briefing(outcome["result"], checked.assumptions)
+            except (LLMError, BriefingError) as e:
+                outcome["briefing_problem"] = str(e)
     return outcome
 
 
@@ -337,10 +317,23 @@ def _show_assumptions(assumptions):
         st.markdown("**Assumptions:** none.")
 
 
-def _show_analysis(r, analysis_result):
-    """The chart, headline (percent change only) and table for an approved analysis."""
+def _show_briefing(outcome):
+    if "briefing" in outcome:
+        with st.container(border=True):
+            st.markdown("**Briefing**")
+            st.markdown(outcome["briefing"].replace("$", r"\$"))
+            st.caption("Written by Claude from the result table below only. Every number "
+                       "in it was checked against that table.")
+    elif "briefing_problem" in outcome:
+        st.caption(f"No written briefing this time ({outcome['briefing_problem']}). "
+                   "The chart and table below are unaffected.")
+
+
+def _show_analysis(r, analysis_result, outcome):
+    """Briefing, chart, headline (percent change only) and table for an approved analysis."""
     p, table = r.parameters, analysis_result.table
     st.subheader(analysis_result.description)
+    _show_briefing(outcome)
 
     if r.analysis == "trend":
         fig = trend_figure([(p["location"], table, palette()[0])], p["measure"],
@@ -356,12 +349,12 @@ def _show_analysis(r, analysis_result):
             f"{_fmt_number(rows.loc['End', 'val'], p['metric'])}{unit})."
         )
         fig = percent_change_figure(table, p["measure"], p["metric"], p["location"])
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     if p["metric"] == "age-standardised rate":
         st.caption(AGE_STANDARDISED_CAPTION)
 
     st.dataframe(display_table(table, p["metric"]), hide_index=True,
-                 use_container_width=True)
+                 width="stretch")
     for note in analysis_result.notes:
         st.caption(note)
 
@@ -393,7 +386,7 @@ def _show_result(result, data):
             st.table(pd.DataFrame(_form_rows(r), columns=["Setting", "Value"])
                      .set_index("Setting"))
             _show_assumptions(r.assumptions)
-        _show_analysis(r, result["result"])
+        _show_analysis(r, result["result"], result)
 
     elif r.action == "refuse":
         first, last = int(data["year"].min()), int(data["year"].max())
@@ -411,7 +404,7 @@ def _show_result(result, data):
         columns = st.columns(len(r.clarification_options))
         for i, (column, option) in enumerate(zip(columns, r.clarification_options)):
             column.button(option, key=f"clarify_{i}", on_click=_choose_option,
-                          args=(result["question"], option), use_container_width=True)
+                          args=(result["question"], option), width="stretch")
         if r.assumptions:
             with st.expander("How Claude read the question"):
                 _show_assumptions(r.assumptions)

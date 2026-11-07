@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 import briefing.data
 import briefing.router
+import briefing.writer
 from briefing.llm import (
     ClaudeFailedError, ClaudeNotFoundError, ClaudeNotLoggedInError, LLMError,
 )
@@ -100,6 +101,29 @@ def fake_model(monkeypatch):
         monkeypatch.setattr(briefing.router, "ask_structured", fake)
         return fake
     return install
+
+
+SAFE_BRIEFING = ("This shows COPD figures per 100,000 population with their 95% "
+                 "uncertainty intervals.")
+
+
+class FakeWriter:
+    def __init__(self, reply=SAFE_BRIEFING):
+        self.reply, self.prompts = reply, []
+
+    def __call__(self, prompt, system_prompt=None):
+        self.prompts.append(prompt)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
+
+
+@pytest.fixture(autouse=True)
+def fake_writer(monkeypatch):
+    """Every app test gets a fake briefing writer unless it installs its own."""
+    fake = FakeWriter()
+    monkeypatch.setattr(briefing.writer, "ask_text", fake)
+    return fake
 
 
 def ask(at, question):
@@ -301,3 +325,85 @@ def test_footer_warns_if_description_file_is_missing(monkeypatch):
     monkeypatch.setattr(briefing.data, "load_info", lambda: None)
     at = run_app()
     assert "provenance not recorded" in all_text(at.warning)
+
+
+# ================================================= the written briefing
+
+def element_types_in_ask_tab(at):
+    """Element types in the Ask tab, in the order they appear on the page."""
+    order = []
+
+    def walk(node):
+        children = getattr(node, "children", None)
+        if children:
+            for key in sorted(children):
+                walk(children[key])
+        else:
+            order.append((node.type, getattr(node, "value", None)))
+
+    walk(at.tabs[1])
+    return order
+
+
+BRIEFING = ("The age-standardised COPD death rate in Scotland was 26.4 deaths per 100,000 "
+            "population in 2023 (95% uncertainty interval 23.6 to 29.6).")
+
+
+def test_briefing_is_shown_above_the_chart(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    fake_writer.reply = BRIEFING
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    order = element_types_in_ask_tab(at)
+    briefing_at = next(i for i, (t, v) in enumerate(order) if t == "markdown" and v == BRIEFING)
+    chart_at = next(i for i, (t, v) in enumerate(order) if t == "plotly_chart")
+    assert briefing_at < chart_at
+    assert "Every number in it was checked against that table." in all_text(at.caption)
+
+
+def test_writer_is_sent_only_the_computed_result(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    [prompt] = fake_writer.prompts
+    assert "Unit: deaths per 100,000 population (age-standardised)" in prompt
+    assert "2023,26.4,23.6,29.6" in prompt                        # rounded table row
+    assert "End year not stated: used 2023" in prompt              # assumptions
+    assert "95% uncertainty interval published by GBD" in prompt   # notes
+    assert "26.426" not in prompt and "England" not in prompt      # no raw data
+    assert "How has the COPD death rate" not in prompt             # not even the question
+
+
+def test_briefing_with_invented_number_is_withheld(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    fake_writer.reply = BRIEFING.replace("26.4", "26.5")
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    assert "No written briefing this time (The briefing contained numbers that are not " \
+           "in the result table: 26.5)" in all_text(at.caption)
+    assert not any(BRIEFING.replace("26.4", "26.5") in m.value for m in at.markdown)
+    assert len(charts(at)) == 2   # chart and table still shown
+
+
+def test_briefing_problem_reaching_claude_leaves_results_in_place(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    fake_writer.reply = ClaudeFailedError("Claude Code did not reply within 120 seconds.")
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    assert "No written briefing this time (Claude Code did not reply within 120 seconds.)" \
+        in all_text(at.caption)
+    assert len(charts(at)) == 2
+
+
+def test_briefing_is_not_rewritten_on_reruns(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    fake_writer.reply = BRIEFING
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    at.run()
+    at.checkbox[0].uncheck().run()
+    assert len(fake_writer.prompts) == 1
+    assert BRIEFING in all_text(at.markdown)
+
+
+def test_no_briefing_for_refusals_or_clarifications(fake_model, fake_writer):
+    fake_model(FORECAST_FORM)
+    ask(run_app(), "Will COPD deaths in the UK rise by 2030?")
+    fake_model(CLARIFY_FORM)
+    ask(run_app(), "What is the COPD burden in Wales?")
+    assert fake_writer.prompts == []

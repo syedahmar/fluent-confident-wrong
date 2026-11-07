@@ -31,9 +31,9 @@ RULES
    quote, and say what it means in plain words.
 5. Include the points made in the notes.
 6. Describe only what the table shows. Do not explain causes or reasons, do not
-   predict or forecast, and do not make recommendations. Avoid the words "cause",
-   "because", "due to", "driven by", "will", "should", "expect", "predict",
-   "forecast" and "recommend".
+   predict or forecast, and do not make recommendations. Avoid "because of",
+   "due to", "caused by", "led to", "driven by", "as a result of", "will",
+   "should", "expect", "predict", "forecast" and "recommend".
 7. If a Direction line is given, state that direction in plain words: "fell" for
    a fall, "rose" for a rise, or "no change". Take it from the Direction line;
    do not work it out yourself. Do not use words for the opposite direction

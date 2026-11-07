@@ -11,15 +11,11 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from briefing.analyses import (
-    MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, compare, percent_change, trend,
+    MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, trend,
 )
 from briefing.data import DataFileError, load, load_info
 from briefing.formatting import display_table, fmt_number as _fmt_number
-from briefing.llm import LLMError
-from briefing.router import RouteError, route
-from briefing.validator import ValidationError, check_form
-from briefing.checker import BriefingError, check_briefing
-from briefing.writer import write_briefing
+from briefing.pipeline import REFUSAL_MESSAGES, add_briefing, choose_and_run
 
 MAX_LOCATIONS = 8
 
@@ -233,16 +229,6 @@ def percent_change_figure(table, measure, metric, location):
 ANALYSIS_NAMES = {"trend": "Trend over time", "compare": "Compare places",
                   "percent_change": "Percent change between two years"}
 
-REFUSAL_MESSAGES = {
-    "forecast": "This asks for a forecast or prediction. The data only covers "
-                "{first}–{last}, and this app does not make predictions.",
-    "causal": "This asks why something happened or what caused it. The data shows "
-              "how much COPD there is, not the reasons behind it.",
-    "outside_data": "This needs something that isn't in the data, such as another "
-                    "place, disease, sex or age group.",
-    "not_an_analysis": "This isn't a request for COPD figures that the app can provide.",
-}
-
 EXPLANATION_LIMIT = 300
 
 
@@ -266,38 +252,17 @@ def _choose_option(original_question, option):
     st.session_state["pending_question"] = f"{original_question}\nClarification: {option}"
 
 
-APPROVED_ANALYSES = {"trend": trend, "compare": compare, "percent_change": percent_change}
-
-
 def _ask(question, data):
-    """Ask, check, and (if approved) run. The outcome is stored, so reruns don't repeat it."""
-    if not question.strip():
-        return {"question": question, "notice": "Please type a question first."}
-    with st.spinner("Asking Claude..."):
-        try:
-            form = route(question, data)                       # the router only asks
-            checked = check_form(form, question.strip(), data)  # the validator only checks
-        except LLMError as e:
-            return {"question": question, "error": str(e)}
-        except (RouteError, ValidationError) as e:
-            return {"question": question, "rejected": str(e)}
+    """Ask, check, and (if approved) run. The outcome is stored, so reruns don't repeat it.
 
-    outcome = {"question": question, "route": checked}
-    if checked.action == "run_analysis":
-        # Tested Python code does the calculation; the model's form only chose it.
-        try:
-            outcome["result"] = APPROVED_ANALYSES[checked.analysis](
-                **checked.parameters, data=data)
-        except AnalysisError as e:
-            return {"question": question, "rejected": str(e)}
+    The steps themselves are in briefing/pipeline.py, shared with scripts/run_test_set.py.
+    """
+    with st.spinner("Asking Claude..."):
+        outcome = choose_and_run(question, data)
+    if "result" in outcome:
         # The model then describes the computed table; code checks its wording.
         with st.spinner("Writing the briefing..."):
-            try:
-                text = write_briefing(outcome["result"], checked.assumptions)  # only asks
-                check_briefing(text, outcome["result"])                        # only checks
-                outcome["briefing"] = text
-            except (LLMError, BriefingError) as e:
-                outcome["briefing_problem"] = str(e)
+            add_briefing(outcome)
     return outcome
 
 
@@ -332,11 +297,21 @@ def _show_briefing(outcome):
                    "The chart and table below are unaffected.")
 
 
+def _show_notes(notes):
+    """The analysis code's notes, shown directly under the briefing whatever the
+    briefing says, so they never depend on Claude including them."""
+    if notes:
+        st.markdown("**Notes** (from the analysis code, not from Claude)")
+        for note in notes:
+            st.caption(note)
+
+
 def _show_analysis(r, analysis_result, outcome):
     """Briefing, chart, headline (percent change only) and table for an approved analysis."""
     p, table = r.parameters, analysis_result.table
     st.subheader(analysis_result.description)
     _show_briefing(outcome)
+    _show_notes(analysis_result.notes)
 
     if r.analysis == "trend":
         fig = trend_figure([(p["location"], table, palette()[0])], p["measure"],
@@ -358,8 +333,6 @@ def _show_analysis(r, analysis_result, outcome):
 
     st.dataframe(display_table(table, p["metric"]), hide_index=True,
                  width="stretch")
-    for note in analysis_result.notes:
-        st.caption(note)
 
 
 def _show_result(result, data):

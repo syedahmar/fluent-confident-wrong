@@ -407,3 +407,48 @@ def test_no_briefing_for_refusals_or_clarifications(fake_model, fake_writer):
     fake_model(CLARIFY_FORM)
     ask(run_app(), "What is the COPD burden in Wales?")
     assert fake_writer.prompts == []
+
+
+# ================================================= the code's notes, under the briefing
+
+ALL_AGES_COMPARE_FORM = model_form(
+    "run_analysis", "compare", measure="Deaths", locations=["Japan", "Spain"], year=2023,
+    metric="all-ages rate")
+FAIR = "Age-standardised rates are the fair way to compare places"
+
+
+def test_notes_come_directly_after_the_briefing_and_before_the_chart(fake_model, fake_writer):
+    fake_model(TREND_FORM)
+    fake_writer.reply = BRIEFING
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    order = element_types_in_ask_tab(at)
+    briefing_at = next(i for i, (t, v) in enumerate(order) if t == "markdown" and v == BRIEFING)
+    note_at = next(i for i, (t, v) in enumerate(order)
+                   if t == "caption" and v.startswith("lower and upper are the 95%"))
+    chart_at = next(i for i, (t, v) in enumerate(order) if t == "plotly_chart")
+    assert briefing_at < note_at < chart_at
+    # Each note is shown once, not repeated under the table.
+    assert sum(v.startswith("lower and upper are the 95%") for t, v in order
+               if t == "caption") == 1
+
+
+def test_all_ages_comparison_shows_fair_comparison_note_whatever_the_briefing_says(
+        fake_model, fake_writer):
+    # A briefing that never mentions age-standardisation, as in test-set question T2.
+    fake_model(ALL_AGES_COMPARE_FORM)
+    at = ask(run_app(), "Compare all-age COPD death rates between Japan and Spain")
+    assert FAIR in all_text(at.caption)
+
+
+def test_notes_are_shown_even_when_the_briefing_is_withheld(fake_model, fake_writer):
+    fake_model(ALL_AGES_COMPARE_FORM)
+    fake_writer.reply = "Spain was 99.9 (interval 1.0 to 2.0)."
+    at = ask(run_app(), "Compare all-age COPD death rates between Japan and Spain")
+    assert "No written briefing this time" in all_text(at.caption)
+    assert FAIR in all_text(at.caption)
+
+
+def test_age_standardised_comparison_has_no_fair_comparison_note(fake_model):
+    fake_model(COMPARE_FORM)
+    at = ask(run_app(), "Compare COPD death rates across the UK nations")
+    assert FAIR not in all_text(at.caption)

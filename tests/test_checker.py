@@ -68,11 +68,21 @@ def test_must_mention_uncertainty():
 @pytest.mark.parametrize("phrase", [
     "because of smoking", "due to smoking", "This was caused by", "Rates will fall",
     "Services should prepare", "We recommend", "This is expected to continue",
-    "Models predict", "driven by",
+    "Models predict", "driven by", "Smoking led to this", "as a result of smoking",
+    "the cause of the fall", "attributable to smoking", "leading to fewer deaths",
+    "owing to smoking", "Because of smoking",
 ])
 def test_causal_forecast_and_recommendation_language_is_rejected(phrase):
     with pytest.raises(BriefingError, match="causal, forecasting or recommending"):
         check_briefing(f"The rate was 26.4 in 2023 (interval 23.6 to 29.6). {phrase}.", RESULT)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Because the rate is age-standardised, it adjusts for differences in age structure.",
+    "The year 2023 was used because it was not specified.",
+])
+def test_because_on_its_own_is_allowed(sentence):
+    check_briefing(f"The rate fell to 26.4 in 2023 (interval 23.6 to 29.6). {sentence}", RESULT)
 
 
 def test_empty_briefing_is_rejected():
@@ -296,3 +306,55 @@ def test_mixed_trend_must_state_overall_direction():
 def test_percent_change_that_could_not_be_calculated_needs_no_direction():
     check_briefing("The rate was 5.0 in 2020 (interval 4.0 to 6.0).",
                    pc_result(0.0, 5.0, float("nan")))
+
+
+# ================================================= numbers_not_in_table (used by the test-set script)
+
+from briefing.checker import numbers_not_in_table
+
+
+def test_numbers_not_in_table_lists_every_invented_number_sorted():
+    text = "The rate was 26.5 in 2023, then 99.9; 27.1 and 1,234 per 100,000 (95%)."
+    assert numbers_not_in_table(text, RESULT) == ["1234", "26.5", "99.9"]
+
+
+def test_numbers_not_in_table_is_empty_for_a_good_briefing_or_no_text():
+    assert numbers_not_in_table(GOOD, RESULT) == []
+    assert numbers_not_in_table("", RESULT) == []
+
+
+# ================================================= real briefings withheld for "because"
+# From the scored test-set run of 2026-11-07 (S5 and M2). Both were good briefings,
+# withheld only because "because" was banned on its own. They must now pass.
+
+REAL_S5_BRIEFING = (
+    "This briefing shows chronic obstructive pulmonary disease (COPD) burden in 2023 as "
+    "disability-adjusted life years (DALYs) per 100,000 population, age-standardised. "
+    "Denmark ranked first at 694.1 (95% uncertainty interval 646.2 to 742.9). Norway was "
+    "second at 528.5 (476.3 to 579.8), and Sweden third at 317.9 (289.2 to 344.5).\n\n"
+    "The uncertainty interval, published by GBD (the Global Burden of Disease study), is the "
+    "range within which the true value is likely to fall. Ranks are based on the central "
+    "estimates. Where intervals overlap, the difference between places may not be "
+    "meaningful. Here, the three intervals do not overlap. The age-standardised rate and the "
+    "year 2023, the latest available, were used because neither was specified.")
+
+REAL_M2_BRIEFING = (
+    "In 2015, the age-standardised death rate from chronic obstructive pulmonary disease "
+    "(COPD) in the United Kingdom was 29.1 deaths per 100,000 population. Because the rate "
+    "is age-standardised, it adjusts for differences in population age structure.\n\n"
+    "The 95% uncertainty interval runs from 25.9 to 31.1 deaths per 100,000 population. In "
+    "plain terms, the true rate most plausibly lies somewhere within this range, with 29.1 "
+    "as the best single estimate. These lower and upper bounds are the 95% uncertainty "
+    "interval published by the Global Burden of Disease (GBD) study. The figure covers one "
+    "year only, so it shows no trend over time.")
+
+
+@pytest.mark.usefixtures("require_data_file")
+def test_real_briefings_using_because_for_methods_now_pass():
+    from briefing.analyses import compare
+    from briefing.data import load
+    data = load()
+    check_briefing(REAL_S5_BRIEFING,
+                   compare("DALYs", ["Sweden", "Denmark", "Norway"], 2023, data=data))
+    check_briefing(REAL_M2_BRIEFING,
+                   trend("Deaths", "United Kingdom", start_year=2015, end_year=2015, data=data))

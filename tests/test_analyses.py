@@ -232,6 +232,24 @@ def test_compare_notes(small):
     assert not has_note(compare("Deaths", ["A", "B"], 2000, data=small), POPULATION_PHRASE)
 
 
+FAIR_PHRASE = "Age-standardised rates are the fair way to compare places"
+
+
+@pytest.mark.parametrize("metric, expected", [
+    ("all-ages rate", True), ("number", True), ("age-standardised rate", False),
+])
+def test_compare_notes_when_not_age_standardised(small, metric, expected):
+    assert has_note(compare("Deaths", ["A", "B"], 2000, metric, data=small),
+                    FAIR_PHRASE) is expected
+
+
+def test_fair_comparison_note_is_only_for_compare(small):
+    for metric in ["all-ages rate", "number"]:
+        assert not has_note(trend("Deaths", "A", metric, data=small), FAIR_PHRASE)
+        assert not has_note(percent_change("Deaths", "A", 2000, 2002, metric, data=small),
+                            FAIR_PHRASE)
+
+
 # ---------------------------------------------------------------- percent_change
 
 def test_percent_change_increase(small):

@@ -24,8 +24,12 @@ from briefing.formatting import display_table
 MAX_WORDS = 120
 _ALWAYS_ALLOWED_NUMBERS = {"100000", "95"}
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# Causal claims are banned as phrases ("because of", "due to"...), not single
+# words: "because" on its own is often used to explain the method ("Because the
+# rate is age-standardised, it adjusts for..."), which is fine.
 _FORBIDDEN = re.compile(
-    r"\b(cause[sd]?|causing|because|due to|driven by|attribut\w*|lead to|led to|"
+    r"\b(because of|due to|caused by|causes? of|led to|leads? to|leading to|"
+    r"driven by|as a result of|attribut\w* to|owing to|"
     r"will|forecast\w*|predict\w*|project(?:ed|ion)s?|expect\w*|"
     r"should|recommend\w*|must|ought)\b",
     re.IGNORECASE,
@@ -51,6 +55,18 @@ def _numbers_in(text):
     return {n.replace(",", "") for n in _NUMBER.findall(text)}
 
 
+def numbers_not_in_table(briefing, result):
+    """The numbers in the briefing that are not in the result table, sorted
+    (commas removed). Years in the result's title, "100000" and "95" are allowed."""
+    # Read the allowed numbers cell by cell (not from CSV text, where the commas
+    # between cells would look like thousands separators).
+    cells = display_table(result.table, result.metric).to_numpy().ravel()
+    allowed = set(_ALWAYS_ALLOWED_NUMBERS) | _numbers_in(result.description)
+    for cell in cells:
+        allowed |= _numbers_in(str(cell))
+    return sorted(_numbers_in(briefing or "") - allowed)
+
+
 def check_briefing(briefing, result):
     """Raise BriefingError if the briefing breaks a rule that code can check."""
     if not briefing:
@@ -60,13 +76,7 @@ def check_briefing(briefing, result):
     if words > MAX_WORDS:
         raise BriefingError(f"The briefing was {words} words; the limit is {MAX_WORDS}.")
 
-    # Read the allowed numbers cell by cell (not from CSV text, where the commas
-    # between cells would look like thousands separators).
-    cells = display_table(result.table, result.metric).to_numpy().ravel()
-    allowed = set(_ALWAYS_ALLOWED_NUMBERS) | _numbers_in(result.description)
-    for cell in cells:
-        allowed |= _numbers_in(str(cell))
-    invented = sorted(_numbers_in(briefing) - allowed)
+    invented = numbers_not_in_table(briefing, result)
     if invented:
         raise BriefingError(
             "The briefing contained numbers that are not in the result table: "

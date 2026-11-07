@@ -38,6 +38,11 @@ RANKING_NOTE = (
     "Ranks are based on the central estimates. Where uncertainty intervals "
     "overlap, the difference between places may not be meaningful."
 )
+FAIR_COMPARISON_NOTE = (
+    "These figures are not age-standardised, so places with older populations "
+    "show more COPD for that reason alone. Age-standardised rates are the fair way "
+    "to compare places with different age structures."
+)
 PERCENT_CHANGE_NOTE = (
     "An uncertainty interval for the percent change cannot be calculated from "
     "the published intervals. GBD derives it from simulation draws that are not "
@@ -200,6 +205,8 @@ def compare(measure, locations, year, metric=DEFAULT_METRIC, *, data=None):
     table = table.sort_values(["rank", "location"]).reset_index(drop=True)
 
     notes = [UNCERTAINTY_NOTE, RANKING_NOTE]
+    if metric != "age-standardised rate":
+        notes.append(FAIR_COMPARISON_NOTE)
     if metric == "number":
         notes.append(NUMBER_NOTE)
     where = ", ".join(locations)

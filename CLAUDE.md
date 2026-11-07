@@ -66,10 +66,16 @@ analysis to run**. Tested Python code does every calculation.
     result table (rounded, as displayed), its unit, the direction of change
     (worked out by code), assumptions and notes only
   - `checker.py`: only CHECKS that briefing: every number is in the table,
-    length, uncertainty wording, banned causal/forecast/recommendation words,
+    length, uncertainty wording, banned causal phrases ("because of", "due
+    to"...; "because" alone is allowed) and forecast/recommendation words,
     and, for a trend or percent change, a direction word that matches the
     numbers ("fell", "rose", or "no change" if exactly zero) and none for the
     opposite direction. A failed briefing is withheld, never rewritten.
+  - `pipeline.py`: the path a question takes (router, validator, analysis,
+    writer, checker), shared by the app and the test-set script
+- `scripts/run_test_set.py`: runs every question in `tests/test_set.csv`
+  through the whole tool (real Claude calls) and saves a results CSV with a
+  blank score column for a human to fill in. It never scores answers itself.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.
@@ -83,6 +89,7 @@ analysis to run**. Tested Python code does every calculation.
 pip install -r requirements.txt     # install or refresh dependencies
 pytest                              # run all tests
 streamlit run app.py                # start the app in the browser
+python scripts/run_test_set.py      # run the test set (real Claude calls)
 ```
 
 If you add a dependency, install it into `.venv` and add it to

@@ -48,8 +48,11 @@ analysis to run**. Tested Python code does every calculation.
 
 ## Project layout
 
-- `briefing/`: app code (analysis functions, model routing, Streamlit app)
-- `data/`: COPD data files
+- `app.py`: the Streamlit page (layout only; numbers come from `briefing/`)
+- `briefing/`: app code (data loading, analysis functions, model routing)
+- `data/`: COPD data files. Each CSV has a matching `.json` description
+  (source, version, `"synthetic"` flag) that the app's footer reads. The app
+  warns unless `"synthetic": false` is stated explicitly.
 - `tests/`: pytest tests
 - `requirements.txt`: pinned dependencies (streamlit, pandas, plotly, pytest)
 
@@ -59,6 +62,7 @@ analysis to run**. Tested Python code does every calculation.
 .\.venv\Scripts\Activate.ps1        # activate the environment
 pip install -r requirements.txt     # install or refresh dependencies
 pytest                              # run all tests
+streamlit run app.py                # start the app in the browser
 ```
 
 If you add a dependency, install it into `.venv` and add it to

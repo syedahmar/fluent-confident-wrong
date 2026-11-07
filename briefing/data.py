@@ -3,12 +3,16 @@
 This module only reads and checks the data. It does no analysis.
 """
 
+import json
 from pathlib import Path
 
 import pandas as pd
 
 # The project's data file: <project folder>/data/gbd_copd_v1.csv
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "gbd_copd_v1.csv"
+
+# Its description (source, version, whether it is synthetic): same name, .json
+INFO_PATH = DATA_PATH.with_suffix(".json")
 
 # The columns the rest of the app relies on, in this order.
 COLUMNS = ["measure", "location", "sex", "age", "cause", "metric",
@@ -96,3 +100,21 @@ def load(path=DATA_PATH):
         )
 
     return df
+
+
+def load_info(path=INFO_PATH):
+    """Read the data file's description: source, version, and whether it is synthetic.
+
+    Returns None if the description file does not exist, so the app can warn
+    that it cannot confirm where the data came from.
+    """
+    path = Path(path)
+    if not path.exists():
+        return None
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise DataFileError(f"{path.name} is not valid JSON: {e}") from e
+    if not isinstance(info, dict):
+        raise DataFileError(f"{path.name} should contain a set of named fields.")
+    return info

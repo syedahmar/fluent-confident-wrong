@@ -13,6 +13,10 @@
 | Downloaded by | ____________ |
 | Results Tool permalink | ____________ (optional: the Tool's link to this exact query) |
 
+`gbd_copd_v1.json` describes this file for the app: its source, version,
+citation, and `"synthetic": false`. The app's footer shows these details. If
+the flag is missing or not `false`, the app shows a synthetic-data warning.
+
 The checksum lets you confirm the file hasn't changed. In PowerShell, run
 `Get-FileHash data\gbd_copd_v1.csv` and compare the result with the value above.
 

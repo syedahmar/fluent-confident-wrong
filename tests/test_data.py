@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from briefing.data import COLUMNS, DataFileError, load
+from briefing.data import COLUMNS, DataFileError, load, load_info
 
 # A tiny, hand-made extract covering every value load() checks for.
 ROWS = [
@@ -87,3 +87,28 @@ def test_real_file_loads():
     assert len(df) == 5508
     assert set(df["measure"]) == {"Deaths", "DALYs", "Prevalence"}
     assert df["year"].min() == 1990 and df["year"].max() == 2023
+
+
+# ---------------------------------------------------------------- load_info
+
+def test_load_info_reads_fields(tmp_path):
+    path = tmp_path / "info.json"
+    path.write_text('{"source": "Somewhere", "synthetic": true}', encoding="utf-8")
+    assert load_info(path) == {"source": "Somewhere", "synthetic": True}
+
+
+def test_load_info_missing_file_returns_none(tmp_path):
+    assert load_info(tmp_path / "nope.json") is None
+
+
+def test_load_info_bad_json_gives_clear_error(tmp_path):
+    path = tmp_path / "info.json"
+    path.write_text("{not json", encoding="utf-8")
+    with pytest.raises(DataFileError, match="not valid JSON"):
+        load_info(path)
+
+
+def test_real_info_says_gbd_2023_and_not_synthetic():
+    info = load_info()
+    assert info["gbd_round"] == "GBD 2023"
+    assert info["synthetic"] is False

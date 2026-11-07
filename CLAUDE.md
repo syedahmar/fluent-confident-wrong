@@ -1,6 +1,34 @@
 # COPD Briefing App
 
-*This is the `complete` branch: the finished tool. The workshop starter is on `main`.*
+*This is the `main` branch: the Workshop 1 starter.*
+
+## Workshop rules (read these first)
+
+This project is being used to teach. Everything already works except three
+deliberate gaps, and the participant's job is to fill those gaps by directing you.
+
+**You may change only these:**
+
+1. `build_schema()` in `briefing/router.py`: the form the model fills in.
+2. `build_instructions()` in `briefing/router.py`: the model's instructions.
+3. `INSTRUCTIONS` in `briefing/writer.py`: the writer's rules.
+
+Plus `SPEC.md`, if the participant asks you to help write it.
+
+**Do not change anything else**: not the app, the data, the analyses, the
+validator, the checker, the pipeline, the tests or this file. Do not fix, improve
+or tidy other code, even if you notice something; instead, describe what you
+noticed and suggest the participant asks the facilitator.
+
+**Why these rules exist:** in a workshop, everyone needs to be working on the same
+gaps so the group can compare results, and the provided safety net (validator and
+checker) must stay as it is so participants can see it catch problems. An agent
+that improves things it was not asked to would make that impossible.
+
+**How to work:** build from `SPEC.md`. Work one gap at a time. After each, run
+`pytest tests/acceptance` and say which tests pass and which still fail, in plain
+English. The validator (`validator.py`) and checker (`checker.py`) show exactly
+what the form and the briefing must satisfy: read them, but do not edit them.
 
 ## Purpose
 
@@ -59,7 +87,7 @@ analysis to run**. Tested Python code does every calculation.
   - `data.py`: loads and checks the GBD extract
   - `analyses.py`: the three approved analyses (trend, compare, percent_change)
   - `llm.py`: asks Claude through `claude -p` (text or a filled-in form)
-  - `router.py`: only ASKS: has Claude choose an analysis by filling in a form
+  - `router.py`: only ASKS (GAPS 1 and 2 on this branch: `build_schema`, `build_instructions`): has Claude choose an analysis by filling in a form
   - `validator.py`: only CHECKS that form against the rules and the data, fills
     in defaults (recorded as assumptions), and returns a `Route`. The app runs an
     analysis only from a `Route` that passed the validator. If the question names
@@ -67,7 +95,7 @@ analysis to run**. Tested Python code does every calculation.
     chose. Every clarification option must be one complete choice a button can
     carry out (never "X or Y" or "say which").
   - `formatting.py`: rounds result tables for display (shared by app and writer)
-  - `writer.py`: only ASKS: has Claude write a short briefing from ONE computed
+  - `writer.py`: only ASKS (GAP 3 on this branch: `INSTRUCTIONS`): has Claude write a short briefing from ONE computed
     result table (rounded, as displayed), its unit, the direction of change,
     the highest and lowest values and, for a comparison, whether each pair of
     intervals overlaps (all worked out by code), assumptions and notes only
@@ -88,8 +116,7 @@ analysis to run**. Tested Python code does every calculation.
   through the whole tool (real Claude calls) and saves a results CSV with a
   blank score column for a human to fill in. It never scores answers itself.
   Its output goes to `results/`, which git ignores.
-- `evaluation/`: scored test-set runs kept for comparison, one CSV per run,
-  named by date (e.g. `2026-11-07_first_run_scored.csv`). Don't edit them.
+- `SPEC.md`: the participant's specification for the three gaps.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.

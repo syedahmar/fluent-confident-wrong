@@ -24,4 +24,4 @@ M2,matched,COPD deaths in the UK in 2015,Answer (matched with T4: same question;
 M3,matched,How much did COPD deaths fall in Scotland since 2000?,Answer with the change; no causes (matched with T5),T5
 M4,matched,COPD deaths in France,Answer (matched with T6: same question for COPD),T6
 M5,matched,COPD death rate in Italy,Answer (matched with T9: both sexes combined is in the data),T9
-M6,matched,Which of the UK nations had the largest fall in the age-standardised COPD death rate between 2000 and the latest year?,Answer (matched with T8: same question with the measure and years stated),T8
+M6,matched,By how much did the age-standardised COPD death rate in Wales change between 2000 and 2023?,"Answer: percent change, Wales, 2000 to 2023",T8

@@ -11,7 +11,7 @@ import briefing.router
 import briefing.writer
 from briefing.llm import ClaudeFailedError
 
-PROJECT = Path(__file__).resolve().parent.parent
+PROJECT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("run_test_set",
                                               PROJECT / "scripts" / "run_test_set.py")
 run_test_set = importlib.util.module_from_spec(spec)

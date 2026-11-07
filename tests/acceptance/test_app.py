@@ -12,7 +12,7 @@ from briefing.llm import (
     ClaudeFailedError, ClaudeNotFoundError, ClaudeNotLoggedInError, LLMError,
 )
 
-APP = str(Path(__file__).resolve().parent.parent / "app.py")
+APP = str(Path(__file__).resolve().parents[2] / "app.py")
 
 pytestmark = pytest.mark.usefixtures("require_data_file")
 

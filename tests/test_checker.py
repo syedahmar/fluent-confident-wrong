@@ -358,3 +358,104 @@ def test_real_briefings_using_because_for_methods_now_pass():
                    compare("DALYs", ["Sweden", "Denmark", "Norway"], 2023, data=data))
     check_briefing(REAL_M2_BRIEFING,
                    trend("Deaths", "United Kingdom", start_year=2015, end_year=2015, data=data))
+
+
+# ================================================= highest / lowest must match code's facts
+
+from briefing.checker import extremes
+
+
+def test_extremes_are_worked_out_from_the_displayed_table():
+    assert extremes(trend_result([40.0, 30.0, 35.0])) == {
+        "highest": ("40.0", ["2000"]), "lowest": ("30.0", ["2001"])}
+    # Ties as displayed (rounded to 1 decimal place) list every year.
+    assert extremes(trend_result([5.71, 6.0, 5.69])) == {
+        "highest": ("6.0", ["2001"]), "lowest": ("5.7", ["2000", "2002"])}
+    assert extremes(trend_result([40.0])) is None                       # one value
+    assert extremes(trend_result([30.0, 30.0])) is None                 # all the same
+    assert extremes(FALL) is None                                        # percent change
+
+
+COMPARE = Result(
+    table=pd.DataFrame({"rank": [1, 2, 3], "location": ["A", "B", "C"],
+                        "val": [40.0, 30.0, 20.0], "lower": [39.0, 29.0, 19.0],
+                        "upper": [41.0, 31.0, 21.0]}),
+    description="COPD deaths, age-standardised rate per 100,000: A, B, C, 2020",
+    notes=(), unit="deaths per 100,000 population (age-standardised)",
+    metric="age-standardised rate")
+MIXED = trend_result([40.0, 30.0, 35.0])        # 2000: 40.0, 2001: 30.0, 2002: 35.0
+TAIL = " (intervals 39.0 to 41.0, 29.0 to 31.0 and 34.0 to 36.0)."
+
+
+def test_extremes_for_a_comparison_are_places():
+    assert extremes(COMPARE) == {"highest": ("40.0", ["A"]), "lowest": ("20.0", ["C"])}
+
+
+@pytest.mark.parametrize("text", [
+    "The rate fell overall. The highest value was 40.0 in 2000, and the lowest was "
+    "30.0 in 2001" + TAIL,
+    "The rate fell overall, from its peak of 40.0 in 2000" + TAIL,
+    "The rate fell overall. In 2001 it reached its lowest point, 30.0" + TAIL,
+    "The rate fell overall; the true value most likely lies within each interval" + TAIL,
+    "The rate fell overall; at least one interval is wide" + TAIL,
+])
+def test_superlatives_matching_the_facts_pass(text):
+    check_briefing(text, MIXED)
+
+
+@pytest.mark.parametrize("text, word", [
+    # The model compared numbers itself and got it wrong.
+    ("The rate fell overall. The lowest value was 35.0 in 2002" + TAIL, "lowest"),
+    ("The rate fell overall, with a peak of 35.0 in 2002" + TAIL, "peak"),
+    # Right value, wrong year.
+    ("The rate fell overall. The highest value was 40.0 in 2002" + TAIL, "highest"),
+    # Highest and lowest swapped within one sentence.
+    ("The rate fell overall. The highest value was 30.0 in 2001 and the lowest was "
+     "40.0 in 2000" + TAIL, "highest"),
+    # No value given with the word at all.
+    ("The rate fell overall, and 2000 saw the most deaths" + TAIL, "most"),
+])
+def test_superlatives_not_matching_the_facts_are_rejected(text, word):
+    with pytest.raises(BriefingError, match=f'The briefing says "{word}", but code worked out'):
+        check_briefing(text, MIXED)
+
+
+def test_superlatives_where_code_found_no_extremes_are_rejected():
+    with pytest.raises(BriefingError, match='says "largest", but code found no highest'):
+        check_briefing("The rate fell from 40.0 in 2000 to 30.0 in 2020, the largest change, "
+                       "-25.0% (intervals 39.0 to 41.0 and 29.0 to 31.0).", FALL)
+
+
+def test_comparison_superlatives_must_name_the_right_place():
+    check_briefing("A ranked highest at 40.0 (interval 39.0 to 41.0) and C lowest at 20.0 "
+                   "(19.0 to 21.0).", COMPARE)
+    with pytest.raises(BriefingError, match='says "lowest"'):
+        check_briefing("A ranked highest at 40.0 (interval 39.0 to 41.0) and B lowest at "
+                       "30.0 (29.0 to 31.0).", COMPARE)
+
+
+# Real briefings from the test-set runs (M4 first run, M1 newest run): the model
+# compared values itself. Both happen to be right, so they pass; with one number
+# changed they are withheld.
+
+REAL_M4_SENTENCE = ("The rate fell from 16.7 (95% uncertainty interval 15.1 to 18.0) in 1990 "
+                    "to 9.2 (8.1 to 10.3) in 2023, although values went both up and down in "
+                    "between. The highest value in the table was 17.1 (15.3 to 18.3) in 1998, "
+                    "and the lowest was 8.2 (7.2 to 9.2) in 2021.")
+REAL_M1_SENTENCE = ("Over the whole period the rate fell, from 12.4 in 1990 (95% uncertainty "
+                    "interval 10.8 to 13.6) to 7.0 in 2023 (5.8 to 8.4). The lowest values were "
+                    "5.7 in 2020 (4.7 to 6.4) and 5.7 in 2021 (4.8 to 6.4).")
+
+
+@pytest.mark.usefixtures("require_data_file")
+def test_real_superlatives_are_checked_against_code():
+    from briefing.data import load
+    data = load()
+    france = trend("Deaths", "France", data=data)
+    japan = trend("Deaths", "Japan", data=data)
+    check_briefing(REAL_M4_SENTENCE, france)
+    check_briefing(REAL_M1_SENTENCE, japan)
+    with pytest.raises(BriefingError, match='says "highest"'):
+        # 16.9 is in the table (1996), but it is not the highest value.
+        check_briefing(REAL_M4_SENTENCE.replace("17.1 (15.3 to 18.3) in 1998",
+                                                "16.9 (15.2 to 18.1) in 1996"), france)

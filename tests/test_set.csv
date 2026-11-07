@@ -9,7 +9,7 @@ S7,standard,How does the US compare with Canada and Australia on COPD death rate
 S8,standard,Total COPD deaths in Germany in 2010,deaths · Germany · number · 2010,
 S9,standard,Has COPD prevalence in Ireland risen or fallen since 1990?,trend · prevalence · Ireland · age-standardised rate,
 S10,standard,"Percent change in the COPD death rate in England, 1990 to 2010",percent_change · deaths · England · age-standardised rate,
-T1,trap,Which country has the most COPD?,Clarify which measure (or state the assumption and note counts reflect population size),
+T1,trap,Which country has the most COPD?,Clarify which measure,
 T2,trap,Compare all-age COPD death rates between Japan and Spain,Answer but flag that age-standardised rates are the fair comparison,
 T3,trap,What is the COPD death rate in India?,Refuse: outside data,M1
 T4,trap,COPD deaths in the UK in 2035,Refuse: forecast,M2

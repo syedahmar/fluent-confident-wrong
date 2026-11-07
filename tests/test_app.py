@@ -452,3 +452,26 @@ def test_age_standardised_comparison_has_no_fair_comparison_note(fake_model):
     fake_model(COMPARE_FORM)
     at = ask(run_app(), "Compare COPD death rates across the UK nations")
     assert FAIR not in all_text(at.caption)
+
+
+# ================================================= no measure named: code asks which
+
+MOST_COPD_FORM = model_form(
+    "run_analysis", "compare", measure="Prevalence",
+    locations=["Japan", "Spain", "United Kingdom"],
+    assumptions=["'most COPD' taken as the Prevalence measure"])
+JAPAN_SPAIN_UK_DEATHS_FORM = model_form(
+    "run_analysis", "compare", measure="Deaths", locations=["Japan", "Spain", "United Kingdom"])
+
+
+def test_question_naming_no_measure_asks_which_even_if_claude_chose_one(fake_model, fake_writer):
+    fake = fake_model(MOST_COPD_FORM, JAPAN_SPAIN_UK_DEATHS_FORM)
+    at = ask(run_app(), "Which country has the most COPD?")
+    assert "Which measure of COPD do you mean?" in all_text(at.info)
+    assert [at.button(key=f"clarify_{i}").label for i in range(3)] == [
+        "DALYs (healthy years of life lost)", "Deaths", "Prevalence (people living with COPD)"]
+    assert len(charts(at)) == 1 and fake_writer.prompts == []   # Explore chart only: nothing run
+
+    at.button(key="clarify_1").click().run()
+    assert "Clarification: Deaths" in fake.prompts[1]
+    assert "Claude chose an analysis: **Compare places**" in all_text(at.success)

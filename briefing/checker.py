@@ -11,6 +11,10 @@ The writer (writer.py) only asks the model. This module only checks its text:
   word ("rose", "increased", ...) for a rise, or "no change" when the change
   is exactly zero. It must not use words for the opposite direction (except in
   a trend that went both up and down along the way).
+- words such as "highest", "lowest", "peak", "largest", "most" or "least" may
+  only describe the highest or lowest value worked out by code (extremes()),
+  and the same part of the sentence must give that value and its year or place.
+  The model must not compare numbers itself.
 If any check fails, BriefingError is raised and the briefing must not be shown.
 A failed briefing is withheld, never rewritten.
 
@@ -45,6 +49,16 @@ _FALL_WORDS = re.compile(
     r"\b(fell|fall(?:s|en|ing)?|decreas\w*|declin\w*|dropp?\w*|"
     r"lower(?!\s+(?:bound|limit|and upper|end)))\b", re.IGNORECASE)
 _NO_CHANGE = re.compile(r"\bno change\b", re.IGNORECASE)
+
+# Words that say a value is the highest or the lowest. Everyday phrases that do
+# not compare values ("most likely", "most recent", "at least") are not counted.
+_HIGHEST_WORDS = r"highest|peak(?:s|ed)?|maximum|largest|greatest|biggest|most"
+_LOWEST_WORDS = r"lowest|minimum|smallest|fewest|least"
+_SUPERLATIVE = re.compile(
+    rf"(?<!\bat\s)\b(?:(?P<highest>{_HIGHEST_WORDS})|(?P<lowest>{_LOWEST_WORDS}))\b"
+    r"(?!\s+(?:likely|plausibl\w*|probabl\w*|recent))",
+    re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 class BriefingError(ValueError):
@@ -93,6 +107,59 @@ def check_briefing(briefing, result):
             + ", ".join(f'"{b}"' for b in banned))
 
     _check_direction(briefing, result)
+    _check_extremes(briefing, result)
+
+
+def extremes(result):
+    """The highest and lowest values, worked out by code from the table as
+    displayed (rounded), with every year or place that has that value:
+
+        {"highest": ("17.1", ["1998"]), "lowest": ("8.2", ["2021"])}
+
+    Years for a trend, places for a comparison. None for a percent change, a
+    single value, or values that are all the same: then nothing is highest.
+    """
+    shown = display_table(result.table, result.metric)
+    if "Item" in shown or len(shown) < 2:
+        return None
+    labels = shown["Location"] if "Location" in shown else shown["Year"]
+    rows = [(float(v.replace(",", "")), v, label)
+            for v, label in zip(shown["Value"], labels) if v != "—"]
+    if len({number for number, _, _ in rows}) < 2:
+        return None
+    facts = {}
+    for kind, pick in (("highest", max), ("lowest", min)):
+        target = pick(number for number, _, _ in rows)
+        matching = [(text, label) for number, text, label in rows if number == target]
+        facts[kind] = (matching[0][0], [label for _, label in matching])
+    return facts
+
+
+def _check_extremes(briefing, result):
+    """Words like "highest" or "lowest" must describe the value code worked out,
+    with that value and its year or place in the same part of the sentence."""
+    facts = extremes(result)
+    for sentence in _SENTENCE_END.split(briefing):
+        found = list(_SUPERLATIVE.finditer(sentence))
+        for i, match in enumerate(found):
+            word = match.group(0)
+            if facts is None:
+                raise BriefingError(
+                    f'The briefing says "{word}", but code found no highest or lowest '
+                    "value for this result, so the model must not claim one.")
+            kind = "highest" if match.group("highest") else "lowest"
+            value, labels = facts[kind]
+            # The part of the sentence that belongs to this word: from the end of
+            # the previous such word (or the sentence start) to the next one.
+            start = found[i - 1].end() if i else 0
+            end = found[i + 1].start() if i + 1 < len(found) else len(sentence)
+            part = sentence[start:end]
+            if (value.replace(",", "") not in _numbers_in(part)
+                    or not any(label.lower() in part.lower() for label in labels)):
+                raise BriefingError(
+                    f'The briefing says "{word}", but code worked out the {kind} value as '
+                    f"{value} in {' and '.join(labels)}, and that is not what it gives "
+                    "alongside the word.")
 
 
 def _check_direction(briefing, result):

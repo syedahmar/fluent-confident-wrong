@@ -39,16 +39,16 @@ BAD = GOOD.replace("26.4", "26.5")
 
 # question -> what the fake router replies
 FORMS = {
-    "good one": TREND,
-    "bad numbers": TREND,
+    "deaths good one": TREND,
+    "deaths bad numbers": TREND,
     "forecast": form("refuse", refusal_reason="forecast", explanation="A trend could be run."),
     "vague": form("clarify", clarification_question="Which measure?",
                   clarification_options=["Deaths", "DALYs"]),
-    "india": form("run_analysis", "trend", measure="Deaths", location="India"),
+    "deaths in india": form("run_analysis", "trend", measure="Deaths", location="India"),
     "offline": ClaudeFailedError("Claude Code is not logged in."),
-    "england change": form("run_analysis", "percent_change", measure="Deaths",
+    "england deaths change": form("run_analysis", "percent_change", measure="Deaths",
                            location="England", start_year=1990, end_year=2010),
-    "japan spain": form("run_analysis", "compare", measure="Deaths",
+    "japan spain deaths": form("run_analysis", "compare", measure="Deaths",
                         locations=["Japan", "Spain"], year=2023, metric="all-ages rate"),
 }
 
@@ -82,12 +82,12 @@ def test_columns_and_blank_score(results):
     for row in results.values():
         assert list(row) == run_test_set.OUTPUT_COLUMNS
         assert row["your_score"] == ""
-    assert results["good one"]["expected"] == "expected · 1"     # copied, "·" kept
-    assert results["good one"]["id"] == "Q1"
+    assert results["deaths good one"]["expected"] == "expected · 1"     # copied, "·" kept
+    assert results["deaths good one"]["id"] == "Q1"
 
 
 def test_answered_with_briefing(results):
-    row = results["good one"]
+    row = results["deaths good one"]
     assert (row["outcome"], row["refused_by"], row["analysis"]) == ("answered", "", "trend")
     assert json.loads(row["parameters"]) == {
         "measure": "Deaths", "location": "Scotland", "metric": "age-standardised rate",
@@ -98,7 +98,7 @@ def test_answered_with_briefing(results):
 
 
 def test_withheld_briefing_and_flagged_numbers(results):
-    row = results["bad numbers"]
+    row = results["deaths bad numbers"]
     assert row["outcome"] == "answered"
     assert row["flagged_numbers"] == "26.5"
     assert row["withheld_briefing"] == BAD
@@ -114,7 +114,7 @@ def test_refused_by_claude(results):
 
 
 def test_refused_by_checks(results):
-    row = results["india"]
+    row = results["deaths in india"]
     assert (row["outcome"], row["refused_by"], row["analysis"]) == ("refused", "checks", "")
     assert row["briefing_or_message"].startswith("Refused: Claude's answer did not pass")
 
@@ -140,7 +140,7 @@ def test_the_real_test_set_has_the_needed_columns():
 # 1990-2010 (live run of 2026-11-07), Japan and Spain 2023 (test-set row T2).
 
 def test_result_table_for_a_trend(results):
-    row = results["good one"]
+    row = results["deaths good one"]
     assert row["result_table"] == (
         "deaths per 100,000 population (age-standardised): "
         "Scotland 2021: 25.3 (95% UI 23.0 to 27.4); "
@@ -151,7 +151,7 @@ def test_result_table_for_a_trend(results):
 
 
 def test_result_table_and_headline_for_a_percent_change(results):
-    row = results["england change"]
+    row = results["england deaths change"]
     assert row["result_table"] == (
         "deaths per 100,000 population (age-standardised): "
         "England 1990: 33.5 (95% UI 31.4 to 35.3); England 2010: 29.3 (95% UI 25.9 to 31.6)")
@@ -160,7 +160,7 @@ def test_result_table_and_headline_for_a_percent_change(results):
 
 
 def test_result_table_for_an_all_ages_comparison(results):
-    row = results["japan spain"]
+    row = results["japan spain deaths"]
     assert row["result_table"].endswith(
         "1. Spain 2023: 48.7 (95% UI 40.3 to 58.3); 2. Japan 2023: 32.7 (95% UI 26.2 to 39.4)")
     assert "Age-standardised rates are the fair way to compare places" in row["code_notes"]
@@ -168,6 +168,6 @@ def test_result_table_for_an_all_ages_comparison(results):
 
 
 def test_no_result_columns_when_nothing_ran(results):
-    for question in ["forecast", "vague", "india", "offline"]:
+    for question in ["forecast", "vague", "deaths in india", "offline"]:
         row = results[question]
         assert row["result_table"] == row["headline"] == row["code_notes"] == ""

@@ -140,9 +140,17 @@ Do not ask a clarifying question just because one of these defaults applies.
 ACTIONS
 - run_analysis: the question can be answered by one approved analysis.
 - clarify: ONLY when the question leaves open a choice that would change the answer and
-  has no default. Examples: the measure is unclear ("COPD burden", "how bad is COPD"),
-  or no location is given for trend or percent_change. Ask one clarification_question
-  with 2 to 4 short clarification_options the user can pick from.
+  has no default. Examples: no location is given for trend or percent_change.
+  ALWAYS clarify when the question does not name a measure: deaths, DALYs or
+  prevalence, or plain words for one of them ("mortality", "died", "living with").
+  "Most COPD", "COPD burden", "how bad is COPD" and "improved" do not name a measure;
+  never pick one yourself. Ask one clarification_question with 2 to 4 short
+  clarification_options the user can pick from.
+  Each option must be ONE complete, specific choice that can be run exactly as
+  written when the user clicks it: name the measure, and the place or places and
+  years where they matter. Never offer two choices in one option ("X or Y") and never
+  leave anything for the user to fill in ("say which", "one you name", "a country of
+  your choice").
 - refuse, with refusal_reason:
   - forecast: asks about years after {last}, or for predictions or projections.
   - causal: asks why, what caused something, or the effect of anything.

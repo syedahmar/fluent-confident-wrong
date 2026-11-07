@@ -60,17 +60,22 @@ analysis to run**. Tested Python code does every calculation.
   - `router.py`: only ASKS: has Claude choose an analysis by filling in a form
   - `validator.py`: only CHECKS that form against the rules and the data, fills
     in defaults (recorded as assumptions), and returns a `Route`. The app runs an
-    analysis only from a `Route` that passed the validator.
+    analysis only from a `Route` that passed the validator. If the question names
+    no measure (deaths, DALYs or prevalence), code asks which one, whatever Claude
+    chose. Every clarification option must be one complete choice a button can
+    carry out (never "X or Y" or "say which").
   - `formatting.py`: rounds result tables for display (shared by app and writer)
   - `writer.py`: only ASKS: has Claude write a short briefing from ONE computed
-    result table (rounded, as displayed), its unit, the direction of change
-    (worked out by code), assumptions and notes only
+    result table (rounded, as displayed), its unit, the direction of change and
+    the highest and lowest values (worked out by code), assumptions and notes only
   - `checker.py`: only CHECKS that briefing: every number is in the table,
     length, uncertainty wording, banned causal phrases ("because of", "due
     to"...; "because" alone is allowed) and forecast/recommendation words,
     and, for a trend or percent change, a direction word that matches the
     numbers ("fell", "rose", or "no change" if exactly zero) and none for the
-    opposite direction. A failed briefing is withheld, never rewritten.
+    opposite direction; and words like "highest", "lowest", "peak" or "most"
+    only for the highest or lowest value code worked out, with its value and
+    year or place. A failed briefing is withheld, never rewritten.
   - `pipeline.py`: the path a question takes (router, validator, analysis,
     writer, checker), shared by the app and the test-set script
 - `scripts/run_test_set.py`: runs every question in `tests/test_set.csv`

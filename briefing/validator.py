@@ -2,7 +2,10 @@
 
 The router (router.py) only asks the model. This module only checks its answer:
 - the form hangs together (an analysis has its settings; a refusal has a reason;
-  a clarification has a question and 2 to 4 options);
+  a clarification has a question and 2 to 4 options, each one complete choice a
+  button can carry out, never "X or Y" or "say which");
+- if the question names no measure (deaths, DALYs or prevalence), nothing is
+  run: code asks which measure is meant, whatever Claude chose;
 - every setting exists in the data and the years are in order;
 - standard defaults are filled in by code and recorded as assumptions;
 - the model's wording contains no numbers it was not given.
@@ -21,6 +24,31 @@ from briefing.router import (
 # Numbers the model may mention besides years: "per 100,000" and "95% interval".
 _ALWAYS_ALLOWED_NUMBERS = {"100000", "95"}
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+# Words that name each measure in a question. If a question names none of the
+# measures in the data, code asks which one is meant (Claude may not pick one).
+# A measure not listed here is recognised by its own name only.
+MEASURE_WORDS = {
+    "Deaths": r"deaths?|die[sd]?|dying|mortality|fatal\w*|kill(?:s|ed)?",
+    "DALYs": r"dalys?|disability[- ]adjusted|healthy (?:life|years?)|years of (?:healthy )?life",
+    "Prevalence": r"prevalen\w*|li(?:ve|ves|ving) with|people (?:who )?(?:have|has|had|with)"
+                  r"|cases|sufferers",
+}
+MEASURE_OPTIONS = {
+    "Deaths": "Deaths",
+    "DALYs": "DALYs (healthy years of life lost)",
+    "Prevalence": "Prevalence (people living with COPD)",
+}
+MEASURE_QUESTION = "Which measure of COPD do you mean?"
+MEASURE_EXPLANATION = ("The question does not say which measure it means, so the app "
+                       "asks rather than choosing one.")
+
+# A clarification option must be one complete choice that a button can carry out:
+# not two choices ("X or Y") and nothing left for the user to fill in ("say which").
+_INCOMPLETE_OPTION = re.compile(
+    r"\b(or|say which|which one|you choose|you name|of your choice|choose|specify|any|"
+    r"(?:one|a|another) (?:country|location|place|nation|year))\b|\.\.\.|…",
+    re.IGNORECASE)
 
 
 class ValidationError(ValueError):
@@ -76,6 +104,12 @@ def check_form(form, question, dataset):
                 or len({o.strip() for o in options}) != len(options)):
             raise ValidationError("A clarification needs 2 to 4 different options.")
         options = [o.strip() for o in options]
+        for option in options:
+            found = _INCOMPLETE_OPTION.search(option)
+            if found:
+                raise ValidationError(
+                    f'The option "{option}" is not one complete choice that a button can '
+                    f'carry out (it says "{found.group(0)}").')
         _check_no_invented_numbers([explanation, q, *options, *assumptions],
                                    question, dataset, [])
         return Route("clarify", explanation=explanation, assumptions=tuple(assumptions),
@@ -83,6 +117,9 @@ def check_form(form, question, dataset):
                      clarification_options=tuple(options))
 
     # action == "run_analysis"
+    measure_question = ask_which_measure(question, dataset)
+    if measure_question:
+        return measure_question
     analysis = form.get("analysis")
     if analysis not in ANALYSES:
         raise ValidationError(f"Unknown or missing analysis {analysis!r}.")
@@ -106,6 +143,26 @@ def check_form(form, question, dataset):
 
 
 # ---------------------------------------------------------------- checks
+
+def names_a_measure(question, measure):
+    """True if the question uses a word for this measure (see MEASURE_WORDS)."""
+    words = MEASURE_WORDS.get(measure, re.escape(measure))
+    return re.search(rf"\b(?:{words})\b", question, re.IGNORECASE) is not None
+
+
+def ask_which_measure(question, dataset):
+    """A clarification Route if the question names none of the data's measures, else None.
+
+    Made by code, not by Claude, so the same question always gets the same answer.
+    Each option names a measure, so choosing it answers the clarification.
+    """
+    measures = sorted(dataset["measure"].unique())
+    if len(measures) < 2 or any(names_a_measure(question, m) for m in measures):
+        return None
+    return Route("clarify", explanation=MEASURE_EXPLANATION,
+                 clarification_question=MEASURE_QUESTION,
+                 clarification_options=tuple(MEASURE_OPTIONS.get(m, m) for m in measures))
+
 
 def _check_parameters(analysis, given, dataset):
     """Check each setting against the data and fill in defaults (recorded as assumptions)."""

@@ -34,7 +34,7 @@ def form(action="run_analysis", analysis=None, assumptions=(), refusal_reason=No
     }
 
 
-def check(f, question="A question about A"):
+def check(f, question="A question about deaths in A"):
     return check_form(f, question, SMALL)
 
 
@@ -43,7 +43,7 @@ def check(f, question="A question about A"):
 def test_trend_with_years_given():
     r = check(form(analysis="trend", measure="Deaths", location="A", metric="number",
                    start_year=2001, end_year=2004, assumptions=["'changed' taken as trend"]),
-              "How has A changed 2001 to 2004?")
+              "How have deaths in A changed 2001 to 2004?")
     assert r == Route("run_analysis", analysis="trend",
                       parameters=dict(measure="Deaths", location="A", metric="number",
                                       start_year=2001, end_year=2004),
@@ -72,7 +72,7 @@ def test_compare_defaults_to_latest_year():
 
 def test_percent_change_since_a_year():
     r = check(form(analysis="percent_change", measure="Deaths", location="C",
-                   start_year=2002), "By how much has C changed since 2002?")
+                   start_year=2002), "By how much have deaths in C changed since 2002?")
     assert r.parameters == dict(measure="Deaths", location="C", start_year=2002,
                                 end_year=2005, metric="age-standardised rate")
 
@@ -142,7 +142,7 @@ def test_allowed_numbers_are_accepted():
     r = check(form(analysis="trend", measure="Deaths", location="A", start_year=2002,
                    explanation="A trend from 2002 to 2005 as a rate per 100,000 with 95% intervals.",
                    assumptions=["'since 2002' taken as start year 2002", "Data begin in 2000."]),
-              "How has A changed since 2002?")
+              "How have deaths in A changed since 2002?")
     assert r.analysis == "trend"
 
 
@@ -187,3 +187,96 @@ def test_clarify_is_accepted():
 def test_bad_clarifications_are_rejected(question, options):
     with pytest.raises(ValidationError):
         check(form("clarify", clarification_question=question, clarification_options=options))
+
+
+# ================================================= a question that names no measure
+
+from briefing.validator import MEASURE_QUESTION, names_a_measure
+
+
+@pytest.mark.parametrize("question", [
+    "Which country has the most COPD?",            # test-set T1
+    "What is the COPD burden in A?",
+    "How bad is COPD in A?",
+    "Where has COPD improved most?",
+    "Compare A and B",
+])
+def test_no_measure_named_means_code_asks_which_whatever_claude_chose(question):
+    # Claude chose an analysis and a measure anyway: code asks instead of running it.
+    r = check(form(analysis="compare", measure="Prevalence", locations=["A", "B"],
+                   assumptions=["'most COPD' taken as Prevalence"]), question)
+    assert r == Route("clarify", explanation=r.explanation,
+                      clarification_question=MEASURE_QUESTION,
+                      clarification_options=("Deaths", "Prevalence (people living with COPD)"))
+    assert r.parameters == {} and r.assumptions == ()       # nothing chosen, nothing run
+
+
+def test_measure_options_come_from_the_data_and_each_names_its_measure():
+    from briefing.validator import ask_which_measure
+    r = ask_which_measure("Which country has the most COPD?", SMALL)
+    for option, measure in zip(r.clarification_options, ["Deaths", "Prevalence"]):
+        assert names_a_measure(option, measure)       # clicking it answers the question
+        assert ask_which_measure(f"Which country has the most COPD?\nClarification: {option}",
+                                 SMALL) is None
+
+
+def test_one_measure_in_the_data_needs_no_question():
+    one = SMALL[SMALL["measure"] == "Deaths"]
+    r = check_form(form(analysis="trend", measure="Deaths", location="A"),
+                   "How has COPD changed in A?", one)
+    assert r.action == "run_analysis"
+
+
+@pytest.mark.parametrize("question, measure", [
+    ("COPD deaths in France", "Deaths"), ("the COPD death rate", "Deaths"),
+    ("COPD mortality in Japan", "Deaths"), ("How many people died of COPD", "Deaths"),
+    ("COPD DALYs in Scotland", "DALYs"), ("Rank by COPD DALY rate", "DALYs"),
+    ("disability-adjusted life years", "DALYs"), ("healthy years lost to COPD", "DALYs"),
+    ("COPD prevalence in Ireland", "Prevalence"), ("people living with COPD", "Prevalence"),
+    ("How many people have COPD", "Prevalence"),
+])
+def test_words_that_name_a_measure(question, measure):
+    assert names_a_measure(question, measure)
+
+
+@pytest.mark.parametrize("question", [
+    "Which country has the most COPD?", "What is the COPD burden?", "How bad is COPD?",
+    "Where has COPD improved most?", "Daily COPD figures",       # "Daily" is not "DALY"
+])
+def test_words_that_do_not_name_a_measure(question):
+    assert not any(names_a_measure(question, m) for m in ["Deaths", "DALYs", "Prevalence"])
+
+
+def test_refusal_is_not_turned_into_a_question():
+    r = check(form("refuse", refusal_reason="outside_data"), "What is COPD like in India?")
+    assert r.action == "refuse"
+
+
+# ================================================= every option is one complete choice
+
+@pytest.mark.parametrize("option", [
+    "Percent change since 2000 for Wales or Northern Ireland (say which)",   # test-set M6
+    "Percent change in COPD deaths for one country you name",               # test-set T8
+    "Percent change in COPD deaths for one location you choose",
+    "Deaths or prevalence",
+    "A country of your choice",
+    "Compare any two places",
+    "Please specify the years",
+    "Percent change for England, Scotland, …",
+])
+def test_option_that_a_button_cannot_carry_out_is_rejected(option):
+    with pytest.raises(ValidationError, match="not one complete choice"):
+        check(form("clarify", clarification_question="Which would you like?",
+                   clarification_options=["Percent change in deaths since 2000 for England",
+                                          option]))
+
+
+def test_complete_specific_options_are_accepted():
+    options = ["Percent change in COPD deaths since 2000 for England",
+               "Percent change in COPD deaths since 2000 for Northern Ireland",
+               "Compare COPD death rates across England, Scotland, Wales and Northern Ireland"
+               " in the latest year",
+               "Healthy years of life lost to COPD (DALYs)"]
+    r = check(form("clarify", clarification_question="Which would you like?",
+                   clarification_options=options))
+    assert r.clarification_options == tuple(options)

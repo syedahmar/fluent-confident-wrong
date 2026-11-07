@@ -76,6 +76,9 @@ analysis to run**. Tested Python code does every calculation.
 - `scripts/run_test_set.py`: runs every question in `tests/test_set.csv`
   through the whole tool (real Claude calls) and saves a results CSV with a
   blank score column for a human to fill in. It never scores answers itself.
+  Its output goes to `results/`, which git ignores.
+- `evaluation/`: scored test-set runs kept for comparison, one CSV per run,
+  named by date (e.g. `2026-11-07_first_run_scored.csv`). Don't edit them.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.

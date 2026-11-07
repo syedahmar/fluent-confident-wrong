@@ -1,6 +1,9 @@
-# COPD briefing tool: Workshop 1
+# COPD briefing tool · Workshop 1: Fluent, Confident, Wrong
 
-*The Model Is Not the Calculator.* A small web app that lets a public health lead ask
+*A guided first step into responsible AI development for healthcare: build a working tool in an
+afternoon, and learn the design patterns that make it trustworthy.*
+
+A small web app that lets a public health lead ask
 plain-language questions about COPD burden. A language model has exactly two jobs:
 choosing one approved analysis, and writing a short briefing from its computed result.
 Tested Python code does everything else: calculating, checking, and deciding what is shown.

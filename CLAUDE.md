@@ -49,7 +49,11 @@ analysis to run**. Tested Python code does every calculation.
 ## Project layout
 
 - `app.py`: the Streamlit page (layout only; numbers come from `briefing/`)
-- `briefing/`: app code (data loading, analysis functions, model routing)
+- `briefing/`: app code
+  - `data.py`: loads and checks the GBD extract
+  - `analyses.py`: the three approved analyses (trend, compare, percent_change)
+  - `llm.py`: asks Claude through `claude -p` (text or a filled-in form)
+  - `router.py`: has Claude choose an analysis by filling in a form, then checks it
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.
@@ -67,3 +71,19 @@ streamlit run app.py                # start the app in the browser
 
 If you add a dependency, install it into `.venv` and add it to
 `requirements.txt` with an exact version number (`package==x.y.z`).
+
+Tests marked `live` make real calls to Claude and are left out of a normal
+`pytest` run. Run them only when asked: `pytest -m live`.
+
+## Planned changes
+
+- **Move the data checks from `router.py` into a new `validator.py`**
+  (requested 2026-11-07; do this at the validator stage, before adding any
+  new checks). Afterwards **the router only asks the model and the validator
+  only checks.**
+  - Stays in `router.py`: `route()`, `build_schema()`, `build_instructions()`.
+  - Moves to `validator.py`: `check_form()`, `_check_parameters()`,
+    `_check_no_invented_numbers()` (form consistency, values in the data, year
+    order, defaults filled and recorded, invented-number rejection), with
+    their tests from `tests/test_router.py`.
+  - Keep behaviour identical and all tests passing throughout the move.

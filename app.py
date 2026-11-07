@@ -14,6 +14,8 @@ from briefing.analyses import (
     MEASURE_LABELS, METRIC_LABELS, METRICS, AnalysisError, trend,
 )
 from briefing.data import DataFileError, load, load_info
+from briefing.llm import LLMError
+from briefing.router import RouteError, route
 
 MAX_LOCATIONS = 8
 
@@ -160,13 +162,138 @@ def explore_tab(data):
         )
 
 
-def ask_tab():
+ANALYSIS_NAMES = {"trend": "Trend over time", "compare": "Compare places",
+                  "percent_change": "Percent change between two years"}
+
+REFUSAL_MESSAGES = {
+    "forecast": "This asks for a forecast or prediction. The data only covers "
+                "{first}–{last}, and this app does not make predictions.",
+    "causal": "This asks why something happened or what caused it. The data shows "
+              "how much COPD there is, not the reasons behind it.",
+    "outside_data": "This needs something that isn't in the data, such as another "
+                    "place, disease, sex or age group.",
+    "not_an_analysis": "This isn't a request for COPD figures that the app can provide.",
+}
+
+EXPLANATION_LIMIT = 300
+
+
+def short(text, limit=EXPLANATION_LIMIT):
+    """Trim long text for display at a word boundary."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + "…"
+
+
+# These run when a button is pressed, before Streamlit redraws the page.
+# They only record what to ask; the page then asks and stores the result in
+# session_state, so it survives every later rerun of the page.
+
+def _submit_question():
+    st.session_state["pending_question"] = st.session_state.get("question_text", "")
+
+
+def _choose_option(original_question, option):
+    st.session_state["pending_question"] = f"{original_question}\nClarification: {option}"
+
+
+def _ask(question, data):
+    if not question.strip():
+        return {"question": question, "notice": "Please type a question first."}
+    with st.spinner("Asking Claude..."):
+        try:
+            return {"question": question, "route": route(question, data)}
+        except LLMError as e:
+            return {"question": question, "error": str(e)}
+        except RouteError as e:
+            return {"question": question, "unclear": str(e)}
+
+
+def _form_rows(r):
+    p = r.parameters
+    rows = [("Analysis", ANALYSIS_NAMES[r.analysis]), ("Measure", p["measure"]),
+            ("Metric", METRIC_LABELS[p["metric"]].capitalize())]
+    if r.analysis == "compare":
+        rows += [("Locations", ", ".join(p["locations"])), ("Year", str(p["year"]))]
+    else:
+        rows += [("Location", p["location"]),
+                 ("Years", f"{p['start_year']} to {p['end_year']}")]
+    return rows
+
+
+def _show_assumptions(assumptions):
+    if assumptions:
+        st.markdown("**Assumptions**\n" + "\n".join(f"- {a}" for a in assumptions))
+    else:
+        st.markdown("**Assumptions:** none.")
+
+
+def _show_result(result, data):
+    st.markdown("**You asked:**")
+    st.text(result["question"])
+
+    if "notice" in result:
+        st.info(result["notice"])
+        return
+    if "error" in result:
+        st.error(f"**Could not ask Claude.** {result['error']}")
+        return
+    if "unclear" in result:
+        st.warning(
+            "**Claude's answer could not be accepted safely, so nothing will be run.** "
+            "Try rephrasing the question."
+        )
+        st.caption(f"Details: {result['unclear']}")
+        return
+
+    r = result["route"]
+    if r.action == "run_analysis":
+        st.success(f"Claude chose an analysis: **{ANALYSIS_NAMES[r.analysis]}**")
+        if r.explanation:
+            st.caption(short(r.explanation))
+        with st.expander("The filled-in form", expanded=True):
+            st.table(pd.DataFrame(_form_rows(r), columns=["Setting", "Value"])
+                     .set_index("Setting"))
+            _show_assumptions(r.assumptions)
+        st.info("The analysis has not been run yet. That comes in the next stage.")
+
+    elif r.action == "refuse":
+        first, last = int(data["year"].min()), int(data["year"].max())
+        st.warning("**Claude declined to run an analysis.** "
+                   + REFUSAL_MESSAGES[r.refusal_reason].format(first=first, last=last))
+        if r.explanation:
+            st.markdown(f"**Claude's note** (it may suggest something you could ask "
+                        f"instead): {short(r.explanation)}")
+        if r.assumptions:
+            with st.expander("How Claude read the question"):
+                _show_assumptions(r.assumptions)
+
+    else:  # clarify
+        st.info(f"**Claude needs one more detail.** {r.clarification_question}")
+        columns = st.columns(len(r.clarification_options))
+        for i, (column, option) in enumerate(zip(columns, r.clarification_options)):
+            column.button(option, key=f"clarify_{i}", on_click=_choose_option,
+                          args=(result["question"], option), use_container_width=True)
+        if r.assumptions:
+            with st.expander("How Claude read the question"):
+                _show_assumptions(r.assumptions)
+
+
+def ask_tab(data):
     st.text_area(
-        "Your question",
+        "Your question", key="question_text",
         placeholder="For example: How has the COPD death rate in Scotland changed since 2000?",
     )
-    if st.button("Ask"):
-        st.info("Not built yet.")
+    st.button("Ask", key="ask", on_click=_submit_question)
+
+    pending = st.session_state.pop("pending_question", None)
+    if pending is not None:
+        st.session_state["ask_result"] = _ask(pending, data)
+
+    result = st.session_state.get("ask_result")
+    if result:
+        _show_result(result, data)
 
 
 def footer(data):
@@ -212,6 +339,6 @@ explore, ask = st.tabs(["Explore the data", "Ask a question"])
 with explore:
     explore_tab(data)
 with ask:
-    ask_tab()
+    ask_tab(data)
 
 footer(data)

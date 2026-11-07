@@ -6,6 +6,10 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import briefing.data
+import briefing.router
+from briefing.llm import (
+    ClaudeFailedError, ClaudeNotFoundError, ClaudeNotLoggedInError, LLMError,
+)
 
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -43,11 +47,164 @@ def test_no_location_chosen_asks_for_one():
     assert "Choose at least one location" in all_text(at.info)
 
 
-def test_ask_button_says_not_built_yet():
-    at = run_app()
-    at.text_area[0].input("How many COPD deaths in Scotland?")
-    at.button[0].click().run()
-    assert "Not built yet" in all_text(at.info)
+# ================================================= the "Ask a question" tab
+# A fake model stands in for Claude. The real router still checks its forms.
+
+EMPTY = dict(measure=None, metric=None, location=None, locations=None,
+             start_year=None, end_year=None, year=None)
+
+
+def model_form(action, analysis=None, assumptions=(), refusal_reason=None,
+               explanation="", clarification_question=None,
+               clarification_options=None, **parameters):
+    return {"action": action, "analysis": analysis, "parameters": {**EMPTY, **parameters},
+            "assumptions": list(assumptions), "refusal_reason": refusal_reason,
+            "explanation": explanation, "clarification_question": clarification_question,
+            "clarification_options": clarification_options}
+
+
+TREND_FORM = model_form(
+    "run_analysis", "trend", measure="Deaths", location="Scotland", start_year=2000,
+    assumptions=["'how has it changed' taken as a yearly trend"],
+    explanation="A yearly trend of COPD deaths in Scotland since 2000.")
+FORECAST_FORM = model_form(
+    "refuse", refusal_reason="forecast",
+    explanation="This asks about 2030; a trend of UK deaths up to 2023 could be run instead.")
+CLARIFY_FORM = model_form(
+    "clarify", clarification_question="Which measure of COPD burden do you mean?",
+    clarification_options=["Deaths", "DALYs", "Prevalence"],
+    explanation="The measure is not stated.")
+WALES_DALYS_FORM = model_form(
+    "run_analysis", "trend", measure="DALYs", location="Wales",
+    assumptions=["'burden' taken as DALYs, as chosen"])
+
+
+class FakeModel:
+    """Returns the given replies in turn; an exception in the list is raised instead."""
+
+    def __init__(self, *replies):
+        self.replies, self.prompts = list(replies), []
+
+    def __call__(self, prompt, schema, system_prompt=None):
+        self.prompts.append(prompt)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    def install(*replies):
+        fake = FakeModel(*replies)
+        monkeypatch.setattr(briefing.router, "ask_structured", fake)
+        return fake
+    return install
+
+
+def ask(at, question):
+    at.text_area(key="question_text").input(question)
+    at.button(key="ask").click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_chosen_analysis_shows_filled_in_form_but_does_not_run(fake_model):
+    fake = fake_model(TREND_FORM)
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    assert "How has the COPD death rate in Scotland changed since 2000?" in fake.prompts[0]
+    assert "Claude chose an analysis: **Trend over time**" in all_text(at.success)
+    assert at.expander[-1].label == "The filled-in form"
+    form_table = at.table[0].value
+    assert form_table.loc["Measure", "Value"] == "Deaths"
+    assert form_table.loc["Location", "Value"] == "Scotland"
+    assert form_table.loc["Years", "Value"] == "2000 to 2023"
+    assert form_table.loc["Metric", "Value"] == "Age-standardised rate per 100,000"
+    shown = all_text(at.markdown)
+    assert "'how has it changed' taken as a yearly trend" in shown          # model's
+    assert "End year not stated: used 2023, the latest year in the data." in shown  # code's
+    assert "has not been run yet" in all_text(at.info)
+    assert len(at.get("plotly_chart")) == 1   # only the Explore tab's chart
+
+
+def test_refusal_shows_reason_and_suggested_alternative(fake_model):
+    fake_model(FORECAST_FORM)
+    at = ask(run_app(), "Will COPD deaths in the UK rise by 2030?")
+    warning = all_text(at.warning)
+    assert "Claude declined to run an analysis" in warning
+    assert "forecast or prediction" in warning and "1990–2023" in warning
+    assert "a trend of UK deaths up to 2023 could be run instead" in all_text(at.markdown)
+
+
+def test_clarify_shows_one_button_per_option_and_reasks_with_choice(fake_model):
+    fake = fake_model(CLARIFY_FORM, WALES_DALYS_FORM)
+    at = ask(run_app(), "What is the COPD burden in Wales?")
+    assert "Which measure of COPD burden do you mean?" in all_text(at.info)
+    assert [at.button(key=f"clarify_{i}").label for i in range(3)] == ["Deaths", "DALYs", "Prevalence"]
+
+    at.button(key="clarify_1").click().run()
+    assert not at.exception
+    assert fake.prompts[1] == ("<question>\nWhat is the COPD burden in Wales?\n"
+                               "Clarification: DALYs\n</question>")
+    assert "Claude chose an analysis: **Trend over time**" in all_text(at.success)
+    assert at.table[0].value.loc["Measure", "Value"] == "DALYs"
+
+
+def test_clarify_buttons_still_work_after_the_page_reruns(fake_model):
+    fake = fake_model(CLARIFY_FORM, WALES_DALYS_FORM)
+    at = ask(run_app(), "What is the COPD burden in Wales?")
+    # Unrelated reruns: one plain, one from using a control in the Explore tab.
+    at.run()
+    at.checkbox[0].uncheck().run()
+    assert "Which measure of COPD burden do you mean?" in all_text(at.info)
+    assert len(fake.prompts) == 1   # reruns did not ask Claude again
+
+    at.button(key="clarify_1").click().run()
+    assert len(fake.prompts) == 2
+    assert "Clarification: DALYs" in fake.prompts[1]
+    assert "Claude chose an analysis" in all_text(at.success)
+
+
+def test_result_stays_on_screen_after_reruns_without_asking_again(fake_model):
+    fake = fake_model(TREND_FORM)
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    at.run()
+    assert "Claude chose an analysis" in all_text(at.success)
+    assert len(fake.prompts) == 1
+
+
+@pytest.mark.parametrize("problem", [
+    ClaudeNotFoundError("Claude Code (the `claude` command) was not found. Install Claude Code."),
+    ClaudeNotLoggedInError("Claude Code is not logged in. Open a terminal, run `claude`, type /login."),
+    ClaudeFailedError("Claude Code did not reply within 120 seconds."),
+    LLMError("ANTHROPIC_API_KEY is set. Remove the ANTHROPIC_API_KEY environment variable."),
+])
+def test_problems_reaching_claude_show_plain_message_not_a_crash(fake_model, problem):
+    fake_model(problem)
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    assert f"**Could not ask Claude.** {problem}" in all_text(at.error)
+
+
+def test_unacceptable_form_is_not_run_or_guessed(fake_model):
+    fake_model(model_form("run_analysis", "trend", measure="Deaths"))   # no location
+    at = ask(run_app(), "How has the COPD death rate changed?")
+    assert "could not be accepted safely, so nothing will be run" in all_text(at.warning)
+    assert len(at.success) == 0
+
+
+def test_empty_question_does_not_ask_claude(fake_model):
+    fake = fake_model()
+    at = ask(run_app(), "   ")
+    assert "Please type a question first." in all_text(at.info)
+    assert fake.prompts == []
+
+
+def test_long_explanation_is_trimmed_for_display(fake_model):
+    long_form = {**TREND_FORM, "explanation": "This is a long explanation. " * 30}
+    fake_model(long_form)
+    at = ask(run_app(), "How has the COPD death rate in Scotland changed since 2000?")
+    caption = next(c.value for c in at.caption if c.value.startswith("This is a long"))
+    assert caption.endswith("…") and len(caption) <= 301
 
 
 def test_footer_shows_source_version_and_years():

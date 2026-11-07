@@ -215,13 +215,15 @@ def _place_guidance(locations):
 
 # ---------------------------------------------------------------- route()
 
-def route(question, dataset, ask=ask_structured):
+def route(question, dataset, ask=None):
     """Ask the model to fill in the form for `question`, check it, and return a Route.
 
-    `ask` is the function that talks to the model; tests replace it with a fake.
+    `ask` is the function that talks to the model (default: llm.ask_structured,
+    looked up at call time so tests can replace it with a fake).
     Raises RouteError if the form cannot be accepted, and LLMError if Claude
     cannot be reached.
     """
+    ask = ask or ask_structured
     if not isinstance(question, str) or not question.strip():
         raise RouteError("Please type a question.")
     question = question.strip()

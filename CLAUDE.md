@@ -63,11 +63,13 @@ analysis to run**. Tested Python code does every calculation.
     analysis only from a `Route` that passed the validator.
   - `formatting.py`: rounds result tables for display (shared by app and writer)
   - `writer.py`: only ASKS: has Claude write a short briefing from ONE computed
-    result table (rounded, as displayed), its unit, assumptions and notes only
+    result table (rounded, as displayed), its unit, the direction of change
+    (worked out by code), assumptions and notes only
   - `checker.py`: only CHECKS that briefing: every number is in the table,
     length, uncertainty wording, banned causal/forecast/recommendation words,
-    and direction words that contradict the numbers. A failed briefing is
-    withheld, never rewritten.
+    and, for a trend or percent change, a direction word that matches the
+    numbers ("fell", "rose", or "no change" if exactly zero) and none for the
+    opposite direction. A failed briefing is withheld, never rewritten.
 - `data/`: COPD data files. Each CSV has a matching `.json` description
   (source, version, `"synthetic"` flag) that the app's footer reads. The app
   warns unless `"synthetic": false` is stated explicitly.

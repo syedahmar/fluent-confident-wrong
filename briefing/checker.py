@@ -6,8 +6,11 @@ The writer (writer.py) only asks the model. This module only checks its text:
 - at most 120 words;
 - it must mention the uncertainty intervals;
 - it must not use causal, forecasting or recommending language;
-- if the numbers show a fall it must not say they rose (or were higher), and
-  if they show a rise it must not say they fell (or were lower).
+- for a percent change or a trend it must state the direction in words that
+  match the numbers: a fall word ("fell", "decreased", ...) for a fall, a rise
+  word ("rose", "increased", ...) for a rise, or "no change" when the change
+  is exactly zero. It must not use words for the opposite direction (except in
+  a trend that went both up and down along the way).
 If any check fails, BriefingError is raised and the briefing must not be shown.
 A failed briefing is withheld, never rewritten.
 
@@ -29,13 +32,15 @@ _FORBIDDEN = re.compile(
 )
 
 
-# Words that describe the opposite direction to what the numbers show.
+# Words for each direction. A briefing must use one for the direction the
+# numbers show, and (unless a trend went both ways) none for the opposite.
 # "lower" is allowed when it means the bottom of an interval ("lower bound").
 _RISE_WORDS = re.compile(
     r"\b(rose|rise[ns]?|rising|increas\w*|grew|grow\w*|higher)\b", re.IGNORECASE)
 _FALL_WORDS = re.compile(
     r"\b(fell|fall(?:s|en|ing)?|decreas\w*|declin\w*|dropp?\w*|"
     r"lower(?!\s+(?:bound|limit|and upper|end)))\b", re.IGNORECASE)
+_NO_CHANGE = re.compile(r"\bno change\b", re.IGNORECASE)
 
 
 class BriefingError(ValueError):
@@ -77,40 +82,72 @@ def check_briefing(briefing, result):
             "The briefing used causal, forecasting or recommending language: "
             + ", ".join(f'"{b}"' for b in banned))
 
+    _check_direction(briefing, result)
+
+
+def _check_direction(briefing, result):
+    """The briefing must state the direction the numbers show, and not the opposite."""
     direction = direction_of(result)
-    wrong_words = {"fall": _RISE_WORDS, "rise": _FALL_WORDS}.get(direction)
-    if wrong_words:
-        found = sorted({m.group(0).lower() for m in wrong_words.finditer(briefing)})
+    if direction is None:                       # compare, or a single year
+        return
+    # 1. No words for the opposite direction (a mixed trend went both ways, so
+    #    both kinds of word are allowed there).
+    if moved_one_way(result):
+        wrong = {"fall": [_RISE_WORDS], "rise": [_FALL_WORDS],
+                 "no change": [_RISE_WORDS, _FALL_WORDS]}[direction]
+        found = sorted({m.group(0).lower() for p in wrong for m in p.finditer(briefing)})
         if found:
             raise BriefingError(
-                f"The numbers show a {direction}, but the briefing says "
+                f"The numbers show {_A[direction]}, but the briefing says "
                 + ", ".join(f'"{w}"' for w in found) + ".")
+    # 2. At least one word for the direction the numbers show.
+    required = {"fall": _FALL_WORDS, "rise": _RISE_WORDS, "no change": _NO_CHANGE}[direction]
+    if not required.search(briefing):
+        word = {"fall": '"fell"', "rise": '"rose"', "no change": '"no change"'}[direction]
+        raise BriefingError(
+            f"The numbers show {_A[direction]}, but the briefing does not say so "
+            f"in words (for example {word}).")
+
+
+_A = {"fall": "a fall", "rise": "a rise", "no change": "no change"}
 
 
 def direction_of(result):
-    """'fall', 'rise' or None, read from the result table (not from the briefing).
+    """'fall', 'rise', 'no change' or None, read from the result table (never
+    from the briefing). The full-precision values are used, so "no change"
+    means exactly zero.
 
     - percent change: the sign of the percent change;
-    - trend: only if every year-on-year step goes the same way (a mixed trend
-      has both falls and rises, so no single direction is enforced);
-    - compare, or no change: None.
+    - trend: the last year's value minus the first year's;
+    - compare, a single year, or a percent change that could not be calculated: None.
     """
     table = result.table
     if "item" in table:                                   # percent_change
         change = float(table.loc[table["item"] == "Percent change", "val"].iloc[0])
-    elif "year" in table and "location" not in table and "rank" not in table:   # trend
-        steps = table.sort_values("year")["val"].diff().dropna()
-        if len(steps) == 0:
+    elif _is_trend(table):
+        values = table.sort_values("year")["val"]
+        if len(values) < 2:
             return None
-        if (steps < 0).all():
-            return "fall"
-        if (steps > 0).all():
-            return "rise"
-        return None
+        change = float(values.iloc[-1]) - float(values.iloc[0])
     else:                                                 # compare
+        return None
+    if change != change:                                  # NaN: not calculable
         return None
     if change < 0:
         return "fall"
     if change > 0:
         return "rise"
-    return None
+    return "no change"
+
+
+def _is_trend(table):
+    return "year" in table and "location" not in table and "rank" not in table
+
+
+def moved_one_way(result):
+    """True unless the result is a trend that went both up and down along the way."""
+    table = result.table
+    if not _is_trend(table) or "item" in table:
+        return True
+    steps = table.sort_values("year")["val"].diff().dropna()
+    return bool((steps <= 0).all() or (steps >= 0).all())

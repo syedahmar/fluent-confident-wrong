@@ -25,7 +25,7 @@ RESULT = Result(
 ASSUMPTIONS = ("'death rate' taken as the Deaths measure",)
 
 GOOD = ("The age-standardised COPD death rate in Scotland was 27.1 deaths per 100,000 "
-        "population in 2022 (95% uncertainty interval 24.1 to 30.0) and 26.4 in 2023 "
+        "population in 2022 (95% uncertainty interval 24.1 to 30.0) and fell to 26.4 in 2023 "
         "(23.6 to 29.6). The intervals show the range within which the true value "
         "plausibly lies.")
 
@@ -38,7 +38,8 @@ def test_good_briefing_passes():
 
 
 def test_years_100000_and_95_are_allowed():
-    check_briefing("Rates are per 100,000 for 2022 and 2023, with 95% intervals.", RESULT)
+    check_briefing("Rates are per 100,000 for 2022 and 2023, with 95% intervals. "
+                   "The rate fell.", RESULT)
 
 
 @pytest.mark.parametrize("text, invented", [
@@ -84,9 +85,9 @@ def test_percent_change_figures_can_be_quoted():
     from briefing.data import load
     result = percent_change("Deaths", "Scotland", 1990, 2023, data=load())
     check_briefing(
-        "The age-standardised COPD death rate in Scotland changed by -22.2% between 1990 "
-        "and 2023, from 34.0 (interval 31.9 to 35.7) to 26.4 (23.6 to 29.6) deaths per "
-        "100,000. No uncertainty interval is available for the percent change itself.",
+        "The age-standardised COPD death rate in Scotland fell between 1990 and 2023, "
+        "from 34.0 (interval 31.9 to 35.7) to 26.4 (23.6 to 29.6) deaths per 100,000, a "
+        "change of -22.2%. No uncertainty interval is available for the percent change.",
         result)
 
 
@@ -121,8 +122,22 @@ def test_real_briefings_pass_the_checks():
     data = load()
     check_briefing(REAL_TREND_BRIEFING,
                    trend("Deaths", "Scotland", start_year=2015, end_year=2023, data=data))
-    check_briefing(REAL_PERCENT_BRIEFING,
-                   percent_change("Deaths", "Scotland", 1990, 2023, data=data))
+
+
+@pytest.mark.usefixtures("require_data_file")
+def test_real_percent_briefing_without_a_direction_word_is_now_withheld():
+    # This real briefing passed before the direction words became required. It
+    # only gives "-22.2%", never says "fell", so it is now withheld.
+    from briefing.data import load
+    result = percent_change("Deaths", "Scotland", 1990, 2023, data=load())
+    with pytest.raises(BriefingError, match='numbers show a fall, but the briefing does '
+                                            r'not say so in words \(for example "fell"\)'):
+        check_briefing(REAL_PERCENT_BRIEFING, result)
+    # The same briefing with the direction stated (word count kept within 120) passes.
+    stated = REAL_PERCENT_BRIEFING.replace("The absolute change was -7.5",
+                                           "It fell; the absolute change was -7.5")
+    assert len(stated.split()) <= MAX_WORDS
+    check_briefing(stated, result)
 
 
 @pytest.mark.usefixtures("require_data_file")
@@ -135,7 +150,7 @@ def test_real_briefing_with_one_number_changed_is_rejected():
 
 # ================================================= direction words must match the numbers
 
-from briefing.checker import direction_of
+from briefing.checker import direction_of, moved_one_way
 
 
 def pc_result(start, end, percent):
@@ -167,11 +182,20 @@ RISE = pc_result(30.0, 40.0, 33.3)     # 30.0 -> 40.0 is +33.3%
 def test_direction_is_read_from_the_table():
     assert direction_of(FALL) == "fall"
     assert direction_of(RISE) == "rise"
-    assert direction_of(pc_result(30.0, 30.0, 0.0)) is None
+    assert direction_of(pc_result(30.0, 30.0, 0.0)) == "no change"
+    assert direction_of(pc_result(0.0, 5.0, float("nan"))) is None      # not calculable
     assert direction_of(trend_result([40.0, 35.0, 30.0])) == "fall"
     assert direction_of(trend_result([30.0, 35.0, 40.0])) == "rise"
-    assert direction_of(trend_result([40.0, 30.0, 35.0])) is None      # mixed
+    assert direction_of(trend_result([40.0, 30.0, 35.0])) == "fall"    # mixed: first to last
+    assert direction_of(trend_result([40.0, 30.0, 40.0])) == "no change"
     assert direction_of(trend_result([40.0])) is None                    # one year
+
+
+def test_moved_one_way():
+    assert moved_one_way(trend_result([40.0, 35.0, 30.0]))
+    assert moved_one_way(trend_result([40.0, 40.0, 30.0]))     # a flat step is not a rise
+    assert not moved_one_way(trend_result([40.0, 30.0, 35.0]))
+    assert moved_one_way(FALL)                                   # percent change: one change
 
 
 @pytest.mark.parametrize("word", ["rose", "increased", "higher", "risen", "rising", "an increase"])
@@ -235,3 +259,40 @@ def test_real_percent_briefing_with_direction_flipped_is_rejected():
     assert len(flipped.split()) == len(REAL_PERCENT_BRIEFING.split())
     with pytest.raises(BriefingError, match='numbers show a fall, but the briefing says "increased"'):
         check_briefing(flipped, result)
+
+
+# ================================================= a direction word is required
+
+@pytest.mark.parametrize("result, text, word", [
+    (FALL, "The rate went from 40.0 in 2000 to 30.0 in 2020, a change of -25.0% "
+           "(intervals 39.0 to 41.0 and 29.0 to 31.0).", "fell"),
+    (RISE, "The rate went from 30.0 in 2000 to 40.0 in 2020, a change of +33.3% "
+           "(intervals 29.0 to 31.0 and 39.0 to 41.0).", "rose"),
+    (pc_result(30.0, 30.0, 0.0), "The rate was 30.0 in 2000 and in 2020, a change of "
+           "0.0% (intervals 29.0 to 31.0).", "no change"),
+])
+def test_missing_direction_word_is_rejected(result, text, word):
+    with pytest.raises(BriefingError, match=rf'does not say so in words \(for example "{word}"\)'):
+        check_briefing(text, result)
+
+
+def test_exactly_zero_change_must_say_no_change_and_neither_direction():
+    zero = pc_result(30.0, 30.0, 0.0)
+    check_briefing("There was no change: the rate was 30.0 in 2000 and in 2020, a change "
+                   "of 0.0% (intervals 29.0 to 31.0).", zero)
+    for word in ["rose", "fell"]:
+        with pytest.raises(BriefingError, match=f'numbers show no change, but the briefing '
+                                                f'says "{word}"'):
+            check_briefing(f"There was no change overall, though it {word} slightly "
+                           "(30.0, interval 29.0 to 31.0).", zero)
+
+
+def test_mixed_trend_must_state_overall_direction():
+    result = trend_result([40.0, 30.0, 35.0])          # 40.0 -> 35.0 overall: a fall
+    with pytest.raises(BriefingError, match="numbers show a fall, but the briefing does not"):
+        check_briefing("The rate rose to 35.0 in 2002 (interval 34.0 to 36.0).", result)
+
+
+def test_percent_change_that_could_not_be_calculated_needs_no_direction():
+    check_briefing("The rate was 5.0 in 2020 (interval 4.0 to 6.0).",
+                   pc_result(0.0, 5.0, float("nan")))

@@ -345,7 +345,7 @@ def element_types_in_ask_tab(at):
     return order
 
 
-BRIEFING = ("The age-standardised COPD death rate in Scotland was 26.4 deaths per 100,000 "
+BRIEFING = ("The age-standardised COPD death rate in Scotland fell to 26.4 deaths per 100,000 "
             "population in 2023 (95% uncertainty interval 23.6 to 29.6).")
 
 

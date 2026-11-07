@@ -73,6 +73,8 @@ def choose_and_run(question, data):
         checked = check_form(form, question.strip(), data)  # the validator only checks
     except LLMError as e:
         return {"question": question, "error": str(e)}
+    except NotImplementedError as e:   # a workshop gap not yet built (starter branch)
+        return {"question": question, "notice": f"Not built yet: {e}"}
     except (RouteError, ValidationError) as e:
         return {"question": question, "rejected": str(e)}
 
@@ -96,6 +98,9 @@ def add_briefing(outcome):
         text = write_briefing(result, outcome["route"].assumptions)  # only asks
     except LLMError as e:
         outcome["briefing_problem"] = str(e)
+        return outcome
+    except NotImplementedError as e:   # a workshop gap not yet built (starter branch)
+        outcome["briefing_problem"] = f"not built yet: {e}"
         return outcome
     try:
         check_briefing(text, result)                                 # only checks

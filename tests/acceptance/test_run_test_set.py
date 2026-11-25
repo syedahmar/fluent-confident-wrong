@@ -156,7 +156,7 @@ def test_result_table_and_headline_for_a_percent_change(results):
         "deaths per 100,000 population (age-standardised): "
         "England 1990: 33.5 (95% UI 31.4 to 35.3); England 2010: 29.3 (95% UI 25.9 to 31.6)")
     assert row["headline"] == "-12.6% from 1990 to 2010 (from 33.5 to 29.3; absolute change -4.2)"
-    assert "cannot be calculated from the published intervals" in row["code_notes"]
+    assert "cannot be reliably derived from the separate published uncertainty intervals" in row["code_notes"]
 
 
 def test_result_table_for_an_all_ages_comparison(results):

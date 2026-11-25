@@ -505,6 +505,8 @@ def test_overlaps_use_the_intervals_as_displayed():
     "Where uncertainty intervals overlap, the difference between places may not be meaningful.",
     "Where intervals overlap, as they do for A and B, the order is uncertain.",
     "Some of the intervals overlap.",
+    "Overlap or non-overlap of the reported uncertainty intervals is not a formal "
+    "statistical test of the difference between estimates.",
 ])
 def test_overlap_claims_matching_code_pass(sentence):
     check_briefing(f"Each 95% uncertainty interval is shown. {sentence}", THREE)
@@ -566,3 +568,10 @@ def test_ireland_is_not_found_inside_northern_ireland():
         check_briefing("Ireland ranked highest at 40.0 (95% interval 35.0 to 45.0).", IRELANDS)
     with pytest.raises(BriefingError, match="Northern Ireland and Ireland do not overlap"):
         check_briefing("The 95% intervals for Northern Ireland and Ireland overlap.", IRELANDS)
+
+
+@pytest.mark.parametrize("result", [THREE, TWO_APART])
+def test_echoing_the_ranking_note_is_not_an_overlap_claim(result):
+    # Whatever the pairs do, the ranking note only says overlap is not a formal test.
+    from briefing.analyses import RANKING_NOTE
+    check_briefing(f"Each 95% uncertainty interval is shown. {RANKING_NOTE}", result)

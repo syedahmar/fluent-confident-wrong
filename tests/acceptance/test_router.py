@@ -83,6 +83,58 @@ def test_instructions_contain_the_key_rules():
         assert phrase in text
 
 
+def test_instructions_distinguish_measure_from_metric_and_leave_the_metric_null():
+    text = build_instructions(SMALL)
+    for phrase in ["The measure is WHAT is counted",
+                   "The metric is HOW it is",
+                   '"Death rate" names the measure Deaths',
+                   "Metric: leave it null unless the question explicitly asks for one",
+                   "Never clarify\n  because the metric is missing",
+                   "metric not stated -> null"]:
+        assert phrase in text
+
+
+def test_instructions_map_explicit_counts_and_crude_rates_to_their_metrics():
+    text = build_instructions(SMALL)
+    assert '"total number\n    of deaths"' in text and 'metric "number"' in text
+    assert '"how many people"' in text
+    assert '"crude rate", "all-age\n    rate"' in text and 'metric "all-ages rate"' in text
+
+
+def test_instructions_make_a_single_year_lookup_a_trend_with_equal_years():
+    text = build_instructions(SMALL)
+    assert "ONE year" in text and "trend with\n  start_year and end_year both set to that year" in text
+    assert "(2005 for the latest year)" in text      # SMALL's last year, not hard-coded
+
+
+def test_instructions_say_what_unstated_years_do():
+    text = build_instructions(SMALL)
+    assert "leave an unstated start or end year null" in text
+    assert "for\n  a compare leave an unstated year null (the latest year)" in text
+
+
+def test_instructions_clarify_only_for_a_missing_measure_or_location():
+    text = build_instructions(SMALL)
+    assert "no location is given for trend or percent_change" in text
+    assert "ALWAYS clarify when the question does not name a measure" in text
+    assert "Clarify only when a missing detail" in text
+
+
+def test_instructions_separate_unsupported_requests_from_clarifiable_ones():
+    text = build_instructions(SMALL)
+    assert "REFUSE OR CLARIFY?" in text
+    assert "Refuse when no approved analysis could answer the question even with more detail" in text
+    assert "so that the option combined with the original question runs one approved" in text
+
+
+def test_instructions_handle_significance_questions_descriptively():
+    text = build_instructions(SMALL)
+    assert "QUESTIONS ABOUT STATISTICAL SIGNIFICANCE" in text
+    assert "The app runs no statistical tests" in text
+    assert "and do not refuse" in text
+    assert "Never claim in any text that a difference is, or is not,\n  statistically significant" in text
+
+
 def test_form_dropdowns_come_from_the_data():
     props = build_schema(SMALL)["properties"]
     p = props["parameters"]["properties"]

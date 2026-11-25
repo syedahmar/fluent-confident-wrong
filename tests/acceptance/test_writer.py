@@ -97,6 +97,34 @@ def test_instructions_contain_the_rules():
         assert phrase in INSTRUCTIONS
 
 
+def test_instructions_prohibit_every_phrase_the_checker_rejects():
+    # The writer must be told every phrase the checker would reject, so a briefing
+    # is not withheld for wording the model was never warned about.
+    for phrase in ["because of", "due to", "caused by", "cause of", "causes of", "led to",
+                   "leads to", "leading to", "driven by", "as a result of", "attributed to",
+                   "owing to", "will", "forecast", "predict", "project", "projected",
+                   "projection", "expect", "should", "recommend", "must", "ought"]:
+        assert f'"{phrase}"' in INSTRUCTIONS, phrase
+
+
+def test_instructions_allow_because_when_it_explains_the_method():
+    assert 'including "because" when it explains the method' in INSTRUCTIONS
+
+
+def test_instructions_allow_saying_no_significance_test_was_run_but_nothing_more():
+    assert "No statistical significance test has been run. You may say so." in INSTRUCTIONS
+    assert "Do not say or imply" in INSTRUCTIONS and "statistically significant" in INSTRUCTIONS
+    assert "report it only as the Overlap lines state" in INSTRUCTIONS
+    # No blanket ban on the word: it would also block "no significance test was run".
+    assert 'do not use the word "significant"' not in INSTRUCTIONS.lower()
+
+
+def test_instructions_ask_for_about_80_to_100_words_within_the_limit():
+    assert f"At most {MAX_WORDS} words; aim for about 80 to 100 when practical" in INSTRUCTIONS
+    assert "just to be shorter" in INSTRUCTIONS
+    assert MAX_WORDS == 120
+
+
 def steps(values):
     """A hand-made trend result with the given yearly values."""
     return Result(table=pd.DataFrame({"year": list(range(2000, 2000 + len(values))),

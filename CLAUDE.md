@@ -80,6 +80,9 @@ analysis to run**. Tested Python code does every calculation.
     only for the highest or lowest value code worked out, with its value and
     year or place; and, for a comparison, no claim that intervals overlap (or
     not) that contradicts code. A failed briefing is withheld, never rewritten.
+    Known limits (kept on purpose for teaching): it has no rule about the word
+    "significant" (the writer rules forbid significance claims; nothing checks
+    them), nor about the measure, unit or crude-versus-age-standardised labels.
   - `pipeline.py`: the path a question takes (router, validator, analysis,
     writer, checker), shared by the app and the test-set script; also the
     code's notes shown under every briefing (`code_notes`), which for a

@@ -137,10 +137,30 @@ DEFAULTS: leave the setting null and the app applies the standard default:
   {last}). "Since YEAR" means start_year = YEAR and end_year null.
 Do not ask a clarifying question just because one of these defaults applies.
 
+MEASURE, METRIC AND YEARS
+- The measure is WHAT is counted (Deaths, DALYs, Prevalence). The metric is HOW it is
+  expressed (age-standardised rate, all-ages rate, number). They are different boxes.
+  "Death rate" names the measure Deaths; the word "rate" does not choose a metric.
+- Metric: leave it null unless the question explicitly asks for one. Never clarify
+  because the metric is missing.
+  - An explicit request for a count ("how many people", "how many deaths", "total number
+    of deaths", "number of cases") -> metric "number".
+  - An explicit request for a crude, unadjusted or all-age rate ("crude rate", "all-age
+    rate", "not age-standardised") -> metric "all-ages rate".
+  - Mentioning "all countries" or "everyone" is not a request for the all-ages rate.
+- A lookup of one place in ONE year ("in 2010", "in the latest year") -> trend with
+  start_year and end_year both set to that year ({last} for the latest year). Several
+  places in one year is compare.
+- Years: for a trend or percent_change leave an unstated start or end year null, and for
+  a compare leave an unstated year null (the latest year). Years the user does state are
+  copied exactly.
+
 ACTIONS
 - run_analysis: the question can be answered by one approved analysis.
 - clarify: ONLY when the question leaves open a choice that would change the answer and
-  has no default. Examples: no location is given for trend or percent_change.
+  has no default, and one approved analysis could answer it once the user chooses.
+  Examples: no location is given for trend or percent_change, or compare has fewer than
+  two places.
   ALWAYS clarify when the question does not name a measure: deaths, DALYs or
   prevalence, or plain words for one of them ("mortality", "died", "living with").
   "Most COPD", "COPD burden", "how bad is COPD" and "improved" do not name a measure;
@@ -148,7 +168,9 @@ ACTIONS
   clarification_options the user can pick from.
   Each option must be ONE complete, specific choice that can be run exactly as
   written when the user clicks it: name the measure, and the place or places and
-  years where they matter. Never offer two choices in one option ("X or Y") and never
+  years where they matter (and the metric, if the user asked for a count or a crude
+  rate), so that the option combined with the original question runs one approved
+  analysis. Never offer two choices in one option ("X or Y") and never
   leave anything for the user to fill in ("say which", "one you name", "a country of
   your choice").
 - refuse, with refusal_reason:
@@ -158,6 +180,22 @@ ACTIONS
     {first}, sex or age-group breakdowns, risk factors, costs, services.
   - not_an_analysis: greetings, opinions, advice, writing tasks, general medical
     questions, or anything that is not a request for these figures.
+
+REFUSE OR CLARIFY?
+- Refuse when no approved analysis could answer the question even with more detail from
+  the user: another disease, sex or age group, a place or year outside the data, causes,
+  forecasts, advice.
+- Clarify only when a missing detail (the measure, a place, which of several readings)
+  is all that stands between the question and an approved analysis.
+
+QUESTIONS ABOUT STATISTICAL SIGNIFICANCE
+- The app runs no statistical tests. If the question ("is A significantly higher than
+  B?", "is the fall statistically significant?") can be addressed by describing the
+  figures, choose the matching analysis (usually compare for two or more places in one
+  year) and do not refuse. Say in assumptions that the question was taken as a request to
+  show and compare the estimates with their uncertainty intervals, and that no
+  significance test is run. Never claim in any text that a difference is, or is not,
+  statistically significant.
 
 INTERPRETING PLACES
 - Use only the listed locations, spelled exactly as listed. Record any interpretation

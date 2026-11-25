@@ -575,3 +575,18 @@ def test_echoing_the_ranking_note_is_not_an_overlap_claim(result):
     # Whatever the pairs do, the ranking note only says overlap is not a formal test.
     from briefing.analyses import RANKING_NOTE
     check_briefing(f"Each 95% uncertainty interval is shown. {RANKING_NOTE}", result)
+
+
+def test_every_code_note_can_be_echoed_in_a_briefing_without_tripping_the_wording_checks():
+    import briefing.analyses as analyses
+    from briefing.checker import _FALL_WORDS, _FORBIDDEN, _RISE_WORDS
+    for name in ["UNCERTAINTY_NOTE", "NUMBER_NOTE", "RANKING_NOTE", "FAIR_COMPARISON_NOTE",
+                 "PERCENT_CHANGE_NOTE", "CRUDE_TREND_NOTE"]:
+        text = getattr(analyses, name)
+        assert not _FORBIDDEN.search(text), name
+        assert not _RISE_WORDS.search(text) and not _FALL_WORDS.search(text), name
+
+
+def test_saying_that_no_significance_test_was_run_is_allowed():
+    check_briefing("Each 95% uncertainty interval is shown. No statistical significance "
+                   "test was run. The intervals for A and B overlap.", THREE)

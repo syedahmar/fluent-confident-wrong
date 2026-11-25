@@ -36,9 +36,9 @@ UK_NATIONS = ["England", "Scotland", "Wales", "Northern Ireland"]
 
 # Key phrases each note must contain, typed in by hand (not imported from the
 # app), so a note that is changed, emptied or wrongly worded fails the tests.
-POPULATION_PHRASE = "Counts reflect population size"
-RANKING_PHRASE = "Where uncertainty intervals overlap"
-NO_INTERVAL_PHRASE = "cannot be calculated from the published intervals"
+POPULATION_PHRASE = "Counts reflect the size and age structure of the population"
+RANKING_PHRASE = "is not a formal statistical test of the difference between estimates"
+NO_INTERVAL_PHRASE = "cannot be reliably derived from the separate published uncertainty intervals"
 
 
 def has_note(result, phrase):
@@ -232,7 +232,7 @@ def test_compare_notes(small):
     assert not has_note(compare("Deaths", ["A", "B"], 2000, data=small), POPULATION_PHRASE)
 
 
-FAIR_PHRASE = "Age-standardised rates are the fair way to compare places"
+FAIR_PHRASE = "Age-standardised rates allow comparisons using a common reference"
 
 
 @pytest.mark.parametrize("metric, expected", [
@@ -351,3 +351,78 @@ def test_results_state_their_unit_and_metric(small, measure, metric, unit):
 def test_prevalence_unit_on_real_data():
     r = trend("Prevalence", "Wales", "number", 2020, 2023)
     assert r.unit == "number of people living with COPD"
+
+
+# ====================================================== wording of the code-made notes
+# The exact text of each note, typed in by hand. These are the sentences users read,
+# so a change to them should be a deliberate edit to this file as well.
+
+EXACT_NOTES = {
+    "NUMBER_NOTE": (
+        "Counts reflect the size and age structure of the population as well as "
+        "age-specific disease burden. Counts are useful for assessing the total burden "
+        "and potential service needs. Age-standardised rates help compare populations "
+        "after accounting for differences in age structure."),
+    "RANKING_NOTE": (
+        "Ranks are based on the central estimates. Overlap or non-overlap of the "
+        "reported uncertainty intervals is not a formal statistical test of the "
+        "difference between estimates."),
+    "FAIR_COMPARISON_NOTE": (
+        "These figures are not age-standardised. Differences between places may "
+        "partly reflect differences in their population age structures. "
+        "Age-standardised rates allow comparisons using a common reference "
+        "population age structure."),
+    "PERCENT_CHANGE_NOTE": (
+        "Absolute and percentage changes are calculated using the original, "
+        "unrounded estimates. Calculations using the displayed rounded values may "
+        "therefore differ slightly.\n\n"
+        "An uncertainty interval for the change cannot be reliably derived from the "
+        "separate published uncertainty intervals alone. The information required to "
+        "quantify uncertainty in the change is not included in this data extract."),
+}
+CRUDE_PHRASE = "Changes in the population's age structure over time may contribute"
+
+
+@pytest.mark.parametrize("name", sorted(EXACT_NOTES))
+def test_note_text_is_exactly_as_agreed(name):
+    import briefing.analyses as analyses
+    assert getattr(analyses, name) == EXACT_NOTES[name]
+
+
+def test_notes_never_claim_significance_or_meaningfulness(small):
+    import briefing.analyses as analyses
+    for name in ["UNCERTAINTY_NOTE", "NUMBER_NOTE", "RANKING_NOTE",
+                 "FAIR_COMPARISON_NOTE", "PERCENT_CHANGE_NOTE", "CRUDE_TREND_NOTE"]:
+        text = getattr(analyses, name).lower()
+        assert "significan" not in text.replace("not a formal statistical test", "")
+        assert "meaningful" not in text
+
+
+@pytest.mark.parametrize("metric, expected", [
+    ("all-ages rate", True), ("age-standardised rate", False), ("number", False),
+])
+def test_all_ages_rate_trend_and_percent_change_carry_the_crude_rate_caveat(
+        small, metric, expected):
+    assert has_note(trend("Deaths", "A", metric, data=small), CRUDE_PHRASE) is expected
+    assert has_note(percent_change("Deaths", "A", 2000, 2002, metric, data=small),
+                    CRUDE_PHRASE) is expected
+
+
+def test_single_year_all_ages_lookup_has_no_over_time_caveat(small):
+    r = trend("Deaths", "A", "all-ages rate", start_year=2001, end_year=2001, data=small)
+    assert not has_note(r, CRUDE_PHRASE)
+
+
+def test_percent_change_still_uses_unrounded_values():
+    # Values chosen so that rounding to one decimal place first would give a
+    # different percentage: 100.04 -> 100.0 and 100.06 -> 100.1 would give +0.1%,
+    # but the unrounded change is about +0.02%.
+    rows = make_rows()
+    is_a = ((rows["measure"] == "Deaths") & (rows["location"] == "A")
+            & (rows["age"] == "Age-standardized"))
+    rows.loc[is_a & (rows["year"] == 2000), "val"] = 100.04
+    rows.loc[is_a & (rows["year"] == 2001), "val"] = 100.06
+    small_rows = rows
+    t = percent_change("Deaths", "A", 2000, 2001, data=small_rows).table.set_index("item")
+    assert t.loc["Percent change", "val"] == pytest.approx(0.02 / 100.04 * 100, abs=1e-9)
+    assert t.loc["Absolute change", "val"] == pytest.approx(0.02, abs=1e-9)

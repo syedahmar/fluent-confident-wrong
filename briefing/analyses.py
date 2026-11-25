@@ -31,22 +31,34 @@ UNCERTAINTY_NOTE = (
     "lower and upper are the 95% uncertainty interval published by GBD."
 )
 NUMBER_NOTE = (
-    "Counts reflect population size and age structure. Use the age-standardised "
-    "rate to compare places or to see changes in underlying risk."
+    "Counts reflect the size and age structure of the population as well as "
+    "age-specific disease burden. Counts are useful for assessing the total burden "
+    "and potential service needs. Age-standardised rates help compare populations "
+    "after accounting for differences in age structure."
 )
 RANKING_NOTE = (
-    "Ranks are based on the central estimates. Where uncertainty intervals "
-    "overlap, the difference between places may not be meaningful."
+    "Ranks are based on the central estimates. Overlap or non-overlap of the "
+    "reported uncertainty intervals is not a formal statistical test of the "
+    "difference between estimates."
 )
 FAIR_COMPARISON_NOTE = (
-    "These figures are not age-standardised, so places with older populations "
-    "show more COPD for that reason alone. Age-standardised rates are the fair way "
-    "to compare places with different age structures."
+    "These figures are not age-standardised. Differences between places may "
+    "partly reflect differences in their population age structures. "
+    "Age-standardised rates allow comparisons using a common reference "
+    "population age structure."
 )
 PERCENT_CHANGE_NOTE = (
-    "An uncertainty interval for the percent change cannot be calculated from "
-    "the published intervals. GBD derives it from simulation draws that are not "
-    "in this extract. Compare the start and end intervals instead."
+    "Absolute and percentage changes are calculated using the original, "
+    "unrounded estimates. Calculations using the displayed rounded values may "
+    "therefore differ slightly.\n\n"
+    "An uncertainty interval for the change cannot be reliably derived from the "
+    "separate published uncertainty intervals alone. The information required to "
+    "quantify uncertainty in the change is not included in this data extract."
+)
+CRUDE_TREND_NOTE = (
+    "These figures are all-ages rates, not age-standardised. Changes in the "
+    "population's age structure over time may contribute to changes in these "
+    "rates."
 )
 
 
@@ -177,6 +189,8 @@ def trend(measure, location, metric=DEFAULT_METRIC, start_year=None,
              .sort_values("year").reset_index(drop=True))
 
     notes = [UNCERTAINTY_NOTE]
+    if metric == "all-ages rate" and start_year != end_year:
+        notes.append(CRUDE_TREND_NOTE)
     if metric == "number":
         notes.append(NUMBER_NOTE)
     when = str(start_year) if start_year == end_year else f"{start_year}-{end_year}"
@@ -248,6 +262,8 @@ def percent_change(measure, location, start_year, end_year,
     })
 
     notes = [UNCERTAINTY_NOTE, PERCENT_CHANGE_NOTE]
+    if metric == "all-ages rate":
+        notes.append(CRUDE_TREND_NOTE)
     if metric == "number":
         notes.append(NUMBER_NOTE)
     when = f"change from {start_year} to {end_year}"

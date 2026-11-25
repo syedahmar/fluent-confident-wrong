@@ -72,7 +72,7 @@ briefing/validator.py  CHECKS the form against the rules and the data
 briefing/writer.py     ASKS: Claude writes a briefing from one computed result (gap 3 on main)
 briefing/checker.py    CHECKS every number and claim in the briefing
 briefing/pipeline.py   the path a question takes, shared by the app and the test-set script
-tests/test_set.csv     26 questions (suite W1-EVAL-2.0): 10 standard, 10 challenge, 6 matched
+tests/test_set.csv     26 questions (suite W1-EVAL-2.1): 10 standard, 10 challenge, 6 matched
 scripts/run_test_set.py     runs the 26 questions; you score the "score" column afterwards
 scripts/summarise_scores.py counts the scores and gives the pass rate
 evaluation/            historical scored runs, reference calculations and facilitator sheet

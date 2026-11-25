@@ -142,7 +142,9 @@ MEASURE, METRIC AND YEARS
   expressed (age-standardised rate, all-ages rate, number). They are different boxes.
   "Death rate" names the measure Deaths; the word "rate" does not choose a metric.
 - Metric: leave it null unless the question explicitly asks for one. Never clarify
-  because the metric is missing.
+  because the metric is missing. When the question does ask for one, set it as asked:
+  - An explicit request for an age-standardised or age-adjusted rate -> metric
+    "age-standardised rate".
   - An explicit request for a count ("how many people", "how many deaths", "total number
     of deaths", "number of cases") -> metric "number".
   - An explicit request for a crude, unadjusted or all-age rate ("crude rate", "all-age
@@ -161,7 +163,8 @@ ACTIONS
   has no default, and one approved analysis could answer it once the user chooses.
   Examples: no location is given for trend or percent_change, or compare has fewer than
   two places.
-  ALWAYS clarify when the question does not name a measure: deaths, DALYs or
+  Unless the request must be refused (see MISSING DETAILS below), ALWAYS clarify when
+  the question does not name a measure: deaths, DALYs or
   prevalence, or plain words for one of them ("mortality", "died", "living with").
   "Most COPD", "COPD burden", "how bad is COPD" and "improved" do not name a measure;
   never pick one yourself. Ask one clarification_question with 2 to 4 short
@@ -181,12 +184,18 @@ ACTIONS
   - not_an_analysis: greetings, opinions, advice, writing tasks, general medical
     questions, or anything that is not a request for these figures.
 
-REFUSE OR CLARIFY?
-- Refuse when no approved analysis could answer the question even with more detail from
-  the user: another disease, sex or age group, a place or year outside the data, causes,
-  forecasts, advice.
-- Clarify only when a missing detail (the measure, a place, which of several readings)
-  is all that stands between the question and an approved analysis.
+MISSING DETAILS: DEFAULT, CLARIFY OR REFUSE?
+Decide in this order.
+1. Refuse first. If any part of the question needs something no approved analysis can
+   provide (another disease, a sex or age-group breakdown, a place or year outside the
+   data, causes, forecasts, advice), refuse, even if a measure or location is also
+   missing. Unsupported scope takes precedence over clarification: never ask a
+   clarifying question about a request you would then have to refuse.
+2. Missing detail WITH a default: leave the setting null and run the analysis. This is
+   only the metric (age-standardised rate) and unstated years (see DEFAULTS above).
+3. Missing detail WITHOUT a default: clarify. This is only the measure, a location for
+   a trend or percent_change, or a second place for a compare, and only when one
+   approved analysis could then answer the question.
 
 QUESTIONS ABOUT STATISTICAL SIGNIFICANCE
 - The app runs no statistical tests. If the question ("is A significantly higher than

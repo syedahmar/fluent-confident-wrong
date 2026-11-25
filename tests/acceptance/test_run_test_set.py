@@ -81,7 +81,8 @@ def results(tmp_path, monkeypatch):
 def test_columns_and_blank_score(results):
     for row in results.values():
         assert list(row) == run_test_set.OUTPUT_COLUMNS
-        assert row["your_score"] == ""
+        assert row["score"] == row["failure_characteristics"] == row["evaluator_comments"] == ""
+        assert "your_score" not in row
     assert results["deaths good one"]["expected"] == "expected · 1"     # copied, "·" kept
     assert results["deaths good one"]["id"] == "Q1"
 
@@ -94,6 +95,8 @@ def test_answered_with_briefing(results):
         "start_year": 2021, "end_year": 2023}
     assert row["briefing_or_message"] == GOOD
     assert row["checker_problem"] == row["flagged_numbers"] == row["withheld_briefing"] == ""
+    assert row["briefing_withheld"] == row["validation_problem"] == row["execution_error"] == ""
+    assert row["observed_action"] == "run_analysis"
     assert "an assumption" in row["assumptions"]
 
 
@@ -101,7 +104,10 @@ def test_withheld_briefing_and_flagged_numbers(results):
     row = results["deaths bad numbers"]
     assert row["outcome"] == "answered"
     assert row["flagged_numbers"] == "26.5"
-    assert row["withheld_briefing"] == BAD
+    assert row["withheld_briefing"] == BAD            # raw text, diagnostic only
+    assert row["briefing_withheld"] == "yes"
+    assert BAD not in row["briefing_or_message"]       # the user never sees it
+    assert row["execution_error"] == ""
     assert "not in the result table: 26.5" in row["checker_problem"]
     assert row["briefing_or_message"].startswith("No written briefing this time")
 
@@ -110,6 +116,7 @@ def test_refused_by_claude(results):
     row = results["forecast"]
     assert (row["outcome"], row["refused_by"], row["analysis"]) == ("refused", "Claude", "")
     assert "forecast or prediction" in row["briefing_or_message"]
+    assert (row["observed_action"], row["observed_refusal_reason"]) == ("refuse", "forecast")
     assert "Claude's note: A trend could be run." in row["briefing_or_message"]
 
 
@@ -117,6 +124,8 @@ def test_refused_by_checks(results):
     row = results["deaths in india"]
     assert (row["outcome"], row["refused_by"], row["analysis"]) == ("refused", "checks", "")
     assert row["briefing_or_message"].startswith("Refused: Claude's answer did not pass")
+    assert row["observed_action"] == "none"
+    assert row["validation_problem"] and row["execution_error"] == ""
 
 
 def test_clarify_and_error(results):
@@ -125,6 +134,39 @@ def test_clarify_and_error(results):
         "Claude needs one more detail. Which measure? Options: Deaths | DALYs"
     assert results["offline"]["outcome"] == "error"
     assert "not logged in" in results["offline"]["briefing_or_message"]
+    assert "not logged in" in results["offline"]["execution_error"]
+    assert results["offline"]["observed_action"] == "none"
+    assert results["vague"]["observed_action"] == "clarify"
+
+
+def test_metadata_sidecar_and_run_columns(results, tmp_path):
+    import json as _json
+    any_row = next(iter(results.values()))
+    assert any_row["app_commit"] and any_row["run_date"]
+    meta_files = list(tmp_path.glob("out/*.meta.json"))
+    assert len(meta_files) == 1
+    meta = _json.loads(meta_files[0].read_text(encoding="utf-8"))
+    for key in ["app_commit", "suite_version", "run_date", "requested_model",
+                "model_actually_used", "claude_code_version", "timeout_seconds"]:
+        assert key in meta
+    assert meta["requested_model"].startswith("unknown")
+
+
+def test_a_crash_is_recorded_as_an_error_and_the_run_continues(tmp_path, monkeypatch):
+    test_set = tmp_path / "set.csv"
+    test_set.write_text("id,type,question,expected,pair\nQ1,standard,boom,x,\n"
+                        "Q2,standard,vague,x,\n", encoding="utf-8")
+
+    def fake_router(prompt, schema, system_prompt=None):
+        if "boom" in prompt:
+            raise RuntimeError("unexpected")
+        return FORMS["vague"]
+    monkeypatch.setattr(briefing.router, "ask_structured", fake_router)
+    out = run_test_set.run(test_set, tmp_path / "o.csv", echo=lambda *a: None)
+    with open(out, newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    assert [r["outcome"] for r in rows] == ["error", "clarify"]
+    assert "RuntimeError" in rows[0]["execution_error"]
 
 
 def test_the_real_test_set_has_the_needed_columns():

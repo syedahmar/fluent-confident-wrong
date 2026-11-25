@@ -54,6 +54,7 @@ pytest                     # everything (no real Claude calls)
 pytest tests/acceptance    # the tests for the three gaps: they pass once you have built them
 pytest -m live             # a few real calls to Claude through your subscription
 python scripts/run_test_set.py   # the 26-question test set; results go to results/
+python scripts/summarise_scores.py results/<your file>.csv   # after filling in "score"
 ```
 
 On `main`, `pytest` reports the acceptance tests as failing until the gaps are filled.
@@ -71,8 +72,11 @@ briefing/validator.py  CHECKS the form against the rules and the data
 briefing/writer.py     ASKS: Claude writes a briefing from one computed result (gap 3 on main)
 briefing/checker.py    CHECKS every number and claim in the briefing
 briefing/pipeline.py   the path a question takes, shared by the app and the test-set script
-tests/test_set.csv     26 questions: 10 standard, 10 traps, 6 matched
-evaluation/            scored test-set runs from building this version (complete only)
+tests/test_set.csv     26 questions (suite W1-EVAL-2.0): 10 standard, 10 challenge, 6 matched
+scripts/run_test_set.py     runs the 26 questions; you score the "score" column afterwards
+scripts/summarise_scores.py counts the scores and gives the pass rate
+evaluation/            historical scored runs, reference calculations and facilitator sheet
+                       (complete only)
 CLAUDE.md              standing instructions Claude Code reads every session
 SPEC.md                where you write your specification (main only)
 ```

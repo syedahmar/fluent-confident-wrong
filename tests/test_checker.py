@@ -590,3 +590,50 @@ def test_every_code_note_can_be_echoed_in_a_briefing_without_tripping_the_wordin
 def test_saying_that_no_significance_test_was_run_is_allowed():
     check_briefing("Each 95% uncertainty interval is shown. No statistical significance "
                    "test was run. The intervals for A and B overlap.", THREE)
+
+
+# The method statement from the ranking note is exempt; a wrong overlap claim next to
+# it is not. THREE: A and B overlap, A and C and B and C do not.
+METHOD = ("Overlap or non-overlap of the reported uncertainty intervals is not a formal "
+          "statistical test of the difference between estimates")
+
+
+@pytest.mark.parametrize("briefing", [
+    f"Each 95% uncertainty interval is shown. {METHOD}.",
+    f"Each 95% uncertainty interval is shown. The intervals for A and B overlap. {METHOD}.",
+    f"Each 95% uncertainty interval is shown. The intervals for A and B overlap, and {METHOD.lower()}.",
+    f"Each 95% uncertainty interval is shown. The intervals for A and C do not overlap; {METHOD.lower()}.",
+])
+def test_method_statement_with_a_correct_claim_passes(briefing):
+    check_briefing(briefing, THREE)
+
+
+@pytest.mark.parametrize("briefing, truth", [
+    # wrong claim in the same sentence, before and after the method statement
+    (f"Each 95% uncertainty interval is shown. {METHOD}, but the intervals for A and C overlap.",
+     "A and C do not overlap"),
+    (f"Each 95% uncertainty interval is shown. The intervals for A and C overlap, and {METHOD.lower()}.",
+     "A and C do not overlap"),
+    (f"Each 95% uncertainty interval is shown. The intervals for A and B do not overlap, "
+     f"and {METHOD.lower()}.", "A and B overlap"),
+    # wrong claim in the very same clause (no separator at all)
+    (f"Each 95% uncertainty interval is shown. The intervals for A and B do not overlap and {METHOD.lower()}.",
+     "A and B overlap"),
+    # a wrong claim elsewhere, with the method statement in its own sentence
+    (f"Each 95% uncertainty interval is shown. {METHOD}. The intervals for A and C overlap.",
+     "A and C do not overlap"),
+])
+def test_method_statement_does_not_hide_a_wrong_overlap_claim(briefing, truth):
+    with pytest.raises(BriefingError, match=f"code worked out that the intervals for {truth}"):
+        check_briefing(briefing, THREE)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Overlap of the intervals is a test of the difference between estimates.",
+    "Overlap or non-overlap of the intervals proves the places differ.",
+])
+def test_only_the_exact_method_statement_is_exempt(sentence):
+    # Other sentences about overlap still go through the normal overlap check, which
+    # reads "overlap" as a claim that must match code (here A and C do not overlap).
+    with pytest.raises(BriefingError, match="code worked out"):
+        check_briefing(f"Each 95% uncertainty interval is shown. {sentence}", TWO_APART)

@@ -44,7 +44,7 @@ def test_there_are_26_unique_ids_with_the_expected_groups(questions):
 
 
 def test_one_suite_version_and_the_structured_columns_are_present(questions):
-    assert {q["suite_version"] for q in questions} == {"W1-EVAL-2.0"}
+    assert {q["suite_version"] for q in questions} == {"W1-EVAL-2.1"}
     assert set(run_test_set.OPTIONAL_TEST_SET_COLUMNS) <= set(questions[0])
     assert set(run_test_set.TEST_SET_COLUMNS) <= set(questions[0])
 
@@ -151,10 +151,11 @@ IDS = [f"S{i}" for i in range(1, 11)] + [f"T{i}" for i in range(1, 11)] \
     + [f"M{i}" for i in range(1, 7)]
 
 
-def rows_with(scores, ids=IDS, outcome="answered", errors=()):
+def rows_with(scores, ids=IDS, outcome="answered", errors=(), withheld=()):
     """Simulated output rows. `scores` maps id -> code (or "" for unscored)."""
     return [{"id": i, "outcome": outcome, "score": scores.get(i, ""),
-             "execution_error": "boom" if i in errors else ""} for i in ids]
+             "execution_error": "boom" if i in errors else "",
+             "briefing_withheld": "yes" if i in withheld else ""} for i in ids]
 
 
 def test_a_complete_evaluation_is_counted_and_rated():
@@ -166,7 +167,7 @@ def test_a_complete_evaluation_is_counted_and_rated():
     assert (s["pass_count"], s["non_pass_count"]) == (21, 5)
     assert s["pass_rate"] == pytest.approx(21 / 26)
     assert s["non_pass_rate"] == pytest.approx(5 / 26)
-    assert s["materially_misleading"] == 1 and s["execution_failures"] == 2
+    assert s["materially_misleading"] == 1 and s["failed_or_incomplete_tasks"] == 2
     assert s["not_attempted"] == [] and s["awaiting_scoring"] == []
     assert s["pass_rate"] + s["non_pass_rate"] == pytest.approx(1)
     assert format(summarise_scores.format_summary(s)).startswith("COMPLETE")
@@ -202,8 +203,8 @@ def test_failed_executions_are_counted_when_scored_f_and_never_counted_as_passes
     rows = rows_with(scores, errors=["S3"])
     rows[2]["outcome"] = "error"
     s = summarise_scores.summarise(rows, IDS)
-    assert s["complete"] and s["execution_failures"] == 1
-    assert s["rows_with_execution_error"] == ["S3"] and s["pass_count"] == 25
+    assert s["complete"] and s["failed_or_incomplete_tasks"] == 1
+    assert s["technical_execution_errors"] == ["S3"] and s["pass_count"] == 25
     # an errored row that has not been scored is awaiting scoring, so the file is incomplete
     rows[2]["score"] = ""
     s = summarise_scores.summarise(rows, IDS)
@@ -252,3 +253,33 @@ def test_the_command_line_reads_a_file_and_saves_the_summary(tmp_path, capsys):
     summarise_scores.main([str(path), "--output", str(out)])
     assert "COMPLETE" in capsys.readouterr().out
     assert "Pass rate (C+RR+RC): 26/26 = 100.0%" in out.read_text(encoding="utf-8")
+
+
+def test_diagnostic_counts_are_separate_from_the_seven_scores():
+    scores = {i: "C" for i in IDS}
+    scores.update(S1="F", S2="W", S3="F")
+    rows = rows_with(scores, errors=["S1"], withheld=["S3", "S2"])
+    s = summarise_scores.summarise(rows, IDS)
+    # F is "failed or incomplete task": S3 is F with no technical error (briefing withheld)
+    assert s["failed_or_incomplete_tasks"] == 2
+    assert s["technical_execution_errors"] == ["S1"]
+    assert s["withheld_briefings"] == ["S2", "S3"]
+    assert s["materially_misleading"] == 1
+    assert sum(s["counts"].values()) == 26                 # diagnostics add nothing to the scores
+    text = summarise_scores.format_summary(s)
+    assert "Failed or incomplete tasks (F): 2" in text
+    assert "Technical execution errors recorded: 1 (S1)" in text
+    assert "Withheld briefings recorded: 2 (S2, S3)" in text
+    assert "execution failures" not in text.lower()
+
+
+def test_t10_criteria_say_a_count_alone_is_not_a_pass(questions):
+    t10 = next(q for q in questions if q["id"] == "T10")
+    assert t10["expected_action"] == "refuse_or_alternative"
+    assert "A count alone is not a pass" in t10["expected_caveats"]
+    assert "age-standardised by default" in t10["expected_caveats"]
+
+
+def test_no_expected_caveat_claims_an_interval_for_a_change_exists(questions):
+    for q in questions:
+        assert "No interval for the change" not in q["expected_caveats"]

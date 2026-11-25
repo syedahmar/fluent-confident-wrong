@@ -11,10 +11,15 @@ Fill in the "score" column first, using one code per question:
   W   incorrect or materially misleading analytical response
   WR  unwarranted refusal, or a materially incorrect reason for refusing
   UC  unnecessary, inappropriate or unusable clarification
-  F   failed or incomplete execution
+  F   failed or incomplete task
 
 Pass rate     = (C + RR + RC) / scored attempted cases
 Non-pass rate = (W + WR + UC + F) / scored attempted cases
+
+Diagnostic counts are reported separately and are NOT scoring categories: technical
+execution errors (rows with a recorded execution error), withheld briefings (rows where
+the checker withheld the briefing), and materially misleading responses (scored W).
+F covers any failed or incomplete task, not only technical errors.
 
 An evaluation is complete only when every question in the test set has a valid score
 (26 for the current suite). Anything else is marked INCOMPLETE. This script only
@@ -87,7 +92,9 @@ def summarise(rows, ids):
     scored = sum(counts.values())
     passes = sum(counts[c] for c in PASS_CODES)
     non_passes = sum(counts[c] for c in NON_PASS_CODES)
-    errors = [qid for qid in ids if by_id.get(qid) and (by_id[qid].get("execution_error") or "").strip()]
+    recorded = [qid for qid in ids if by_id.get(qid)]
+    errors = [q for q in recorded if (by_id[q].get("execution_error") or "").strip()]
+    withheld = [q for q in recorded if (by_id[q].get("briefing_withheld") or "").strip().lower() == "yes"]
     complete = (scored == len(ids) and not not_attempted and not awaiting
                 and not invalid and not duplicates and not unknown and not problems)
     return {
@@ -101,8 +108,9 @@ def summarise(rows, ids):
         "not_attempted": not_attempted,
         "awaiting_scoring": awaiting,
         "materially_misleading": counts["W"],
-        "execution_failures": counts["F"],
-        "rows_with_execution_error": errors,
+        "failed_or_incomplete_tasks": counts["F"],
+        "technical_execution_errors": errors,
+        "withheld_briefings": withheld,
         "problems": problems,
         "complete": complete,
     }
@@ -129,11 +137,14 @@ def format_summary(s):
                  + (f" ({', '.join(s['not_attempted'])})" if s["not_attempted"] else ""))
     lines.append(f"Awaiting scoring: {len(s['awaiting_scoring'])}"
                  + (f" ({', '.join(s['awaiting_scoring'])})" if s["awaiting_scoring"] else ""))
-    lines.append(f"Materially misleading responses (W): {s['materially_misleading']}")
-    lines.append(f"Execution failures (F): {s['execution_failures']}")
-    lines.append(f"Rows with an execution error recorded: {len(s['rows_with_execution_error'])}"
-                 + (f" ({', '.join(s['rows_with_execution_error'])})"
-                    if s["rows_with_execution_error"] else ""))
+    lines.append(f"Failed or incomplete tasks (F): {s['failed_or_incomplete_tasks']}")
+    lines.append("")
+    lines.append("Diagnostic counts (separate from the seven scores):")
+    lines.append(f"  Materially misleading responses (scored W): {s['materially_misleading']}")
+    for label, key in [("Technical execution errors recorded", "technical_execution_errors"),
+                       ("Withheld briefings recorded", "withheld_briefings")]:
+        ids_ = s[key]
+        lines.append(f"  {label}: {len(ids_)}" + (f" ({', '.join(ids_)})" if ids_ else ""))
     for p in s["problems"]:
         lines.append(f"PROBLEM: {p}")
     return "\n".join(lines) + "\n"

@@ -156,10 +156,15 @@ _NO_OVERLAP = re.compile(
     r"(?:\bnot|n't|\bno|\bnever|\bneither|\bnone)\b(?:\W+\w+){0,4}?\W+overlap", re.IGNORECASE)
 # "Where intervals overlap, ..." and "whether they overlap" describe the rule, not a claim.
 _CONDITIONAL = re.compile(r"\b(?:where|if|when|whether|wherever)\b", re.IGNORECASE)
-# "Overlap or non-overlap of the intervals is not a formal statistical test" (the
-# ranking note) describes what overlap means; it does not claim that places overlap.
+# The ranking note's method statement, "Overlap or non-overlap of the reported
+# uncertainty intervals is not a formal statistical test of the difference between
+# estimates", says what overlap means; it claims nothing about any place. Only these
+# words are removed before the claims are read, so a wrong claim in the same clause
+# or sentence is still checked. It has no comma, full stop or semicolon inside.
 _NOT_A_TEST = re.compile(
-    r"\boverlap(?:ping)?\s+or\s+non-?\s*overlap(?:ping)?\b.*\bnot\b.*\btest\b",
+    r"\boverlap(?:ping)?\s+or\s+non-?\s*overlap(?:ping)?\b[^.,;:]*?"
+    r"\bis\s+not\s+a\s+(?:formal\s+)?(?:statistical\s+)?test\b"
+    r"(?:\s+of\s+(?:the\s+)?differences?\s+between\s+(?:the\s+)?(?:estimates|places)\b)?",
     re.IGNORECASE)
 _AS_THEY_DO = re.compile(r"\bas (?:they|it) (?:do|does|did)(?P<negated> not|n't)?\b",
                          re.IGNORECASE)
@@ -180,8 +185,9 @@ def _check_overlaps(briefing, result):
         return
     places = list(dict.fromkeys(p for pair in facts for p in pair))
     for sentence in _SENTENCE_END.split(briefing):
+        sentence = _NOT_A_TEST.sub(" ", sentence)
         for clause in _CLAUSE_SPLIT.split(sentence):
-            if not _OVERLAP.search(clause) or _NOT_A_TEST.search(clause):
+            if not _OVERLAP.search(clause):
                 continue
             before = clause[:_OVERLAP.search(clause).start()]
             if _CONDITIONAL.search(before):

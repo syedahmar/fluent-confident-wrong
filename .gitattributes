@@ -1,0 +1,3 @@
+# Keep the data file byte-for-byte identical on every system, so the
+# checksum in data/README.md holds on Windows, macOS and Linux.
+data/gbd_copd_v1.csv -text

@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | File | `gbd_copd_v1.csv` (renamed from the IHME default `gbd-results.csv`; contents unchanged) |
-| Size | 1,006,137 bytes, 5,508 rows |
-| SHA-256 checksum | `C7B1CB2707ADFE0AC6DEAC7882F48F3177252678D77859C00E2D488DEB6EB4BB` |
+| Size | 1,000,628 bytes, 5,508 data rows plus a header row (LF line endings, as committed in Git) |
+| SHA-256 checksum | `256fe87de2e3fb9c9b13b71c3fb2f1baf081441075dfec1d701f82c49364985e` (of the file as committed in Git, LF line endings) |
 | Source | IHME GBD Results Tool, https://vizhub.healthdata.org/gbd-results/ |
 | GBD round | GBD 2023 (from the citation supplied with the download) |
 | Download date | ____________ (the file's timestamp is 2026-11-05; please confirm) |
@@ -17,8 +17,22 @@
 citation, and `"synthetic": false`. The app's footer shows these details. If
 the flag is missing or not `false`, the app shows a synthetic-data warning.
 
-The checksum lets you confirm the file hasn't changed. In PowerShell, run
-`Get-FileHash data\gbd_copd_v1.csv` and compare the result with the value above.
+The checksum lets you confirm the file hasn't changed. The size and checksum
+above are for the file exactly as stored in Git, which uses LF line endings.
+
+- Windows (PowerShell): `Get-FileHash data\gbd_copd_v1.csv` (PowerShell prints
+  capitals; compare ignoring case).
+- Linux or macOS: `sha256sum data/gbd_copd_v1.csv` (macOS: `shasum -a 256 data/gbd_copd_v1.csv`).
+
+**Line endings.** If Git on Windows converts line endings when you clone
+(`core.autocrlf=true`, the Git for Windows default), your copy will have CRLF
+line endings. It is then 1,006,137 bytes (one extra byte for each of the
+5,509 lines) and its checksum is
+`C7B1CB2707ADFE0AC6DEAC7882F48F3177252678D77859C00E2D488DEB6EB4BB`. The numbers
+in the data are identical; only the line endings differ. The app reads either
+form. The checksum recorded in earlier versions of this file was the CRLF one.
+The repository's `.gitattributes` marks this file as binary-like (`-text`) so
+that new clones keep the LF form on every system, and the values above apply.
 
 ## Selections (as seen in the file)
 

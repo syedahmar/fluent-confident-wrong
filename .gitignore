@@ -21,3 +21,4 @@ results/
 
 # pytest scratch folder
 .pytest_tmp/
+data/gbd_copd_v1.csv

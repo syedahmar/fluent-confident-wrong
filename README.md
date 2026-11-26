@@ -15,8 +15,11 @@ This code was built in Workshop 0 with Claude Code, then packaged for teaching.
 - A **Claude Pro subscription** (or higher). It is the only cost: Claude Code builds the
   app, and the app reaches the model through Claude Code too (`claude -p`), so there is
   no API key.
-- Either your own laptop with **Python 3.11+** and the terminal version of **Claude Code**,
-  or a **GitHub Codespace** (everything is installed for you).
+- A free **IHME account**, to download the data yourself (Step 0 below). The data file is
+  not in this repository, because IHME's terms restrict passing it on.
+- Your own laptop (Windows or macOS) with **Python 3.11+** and the terminal version of
+  **Claude Code**. The workshop runs locally: download this repository to a folder on your
+  computer (green **Code** button, then **Download ZIP**, or `git clone`).
 - **Never set `ANTHROPIC_API_KEY`** for this project: if it is set, Claude Code bills a
   separate API account instead of using your subscription.
 
@@ -27,11 +30,21 @@ This code was built in Workshop 0 with Claude Code, then packaged for teaching.
 | `main` | The workshop starter. Everything works except three deliberate gaps, the model's two jobs: the router's form and instructions, and the writer's rules. You fill them in during the Build beat. |
 | `complete` | The finished tool. The facilitator's fallback, and the answer to compare with afterwards. |
 
-Switch with `git checkout complete` and back with `git checkout main`.
+Switch with `git checkout complete` and back with `git checkout main`. You can also read
+the finished tool on GitHub: https://github.com/OWNER/REPO/tree/complete
+
+## Step 0: get the data
+
+The tool needs one file, `data/gbd_copd_v1.csv`, which you download from IHME yourself.
+Getting real data under a licence is part of real work, so we do it properly. Follow
+`data/README.md`: register, accept IHME's non-commercial agreement, make the listed
+selections, download, rename the file and check it. Nothing else will work until this is done.
 
 ## Getting started
 
-**On your laptop (Windows PowerShell shown):**
+Open a terminal in the project folder.
+
+**Windows (PowerShell). The workshop was tested on Windows.**
 
 ```powershell
 python -m venv .venv
@@ -41,8 +54,16 @@ claude                            # once, to log in with your Pro account; then 
 streamlit run app.py
 ```
 
-**In a Codespace:** open the repository in a Codespace, wait for setup, type `claude` once
-in the terminal to log in, then `streamlit run app.py`.
+**macOS (Terminal). These commands are provided but have not been tested by the author.**
+If one fails, tell the facilitator what you saw; that helps everyone.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+claude                            # once, to log in with your Pro account; then /exit
+streamlit run app.py
+```
 
 Keep Claude Code in one terminal and the running app in another. **After Claude Code
 changes code, stop the app (Ctrl+C) and start it again** before testing.
@@ -58,7 +79,8 @@ python scripts/summarise_scores.py results/<your file>.csv   # after filling in 
 ```
 
 On `main`, `pytest` reports the acceptance tests as failing until the gaps are filled.
-That is expected.
+That is expected. Without the data file, tests that use the real data stop with a message
+asking for it: do Step 0 first.
 
 ## Layout
 
@@ -75,16 +97,14 @@ briefing/pipeline.py   the path a question takes, shared by the app and the test
 tests/test_set.csv     26 questions (suite W1-EVAL-2.1): 10 standard, 10 challenge, 6 matched
 scripts/run_test_set.py     runs the 26 questions; you score the "score" column afterwards
 scripts/summarise_scores.py counts the scores and gives the pass rate
-evaluation/            historical scored runs, reference calculations and facilitator sheet
-                       (complete only)
 CLAUDE.md              standing instructions Claude Code reads every session
 SPEC.md                where you write your specification (main only)
 ```
 
 ## Data
 
-`data/gbd_copd_v1.csv` is an extract from the IHME Global Burden of Disease Study 2023,
-from the GBD Results Tool (https://vizhub.healthdata.org/gbd-results/). See
-`data/README.md` and `data/citation.txt` for the selections and the citation.
-IHME data is free for non-commercial use with attribution: check IHME's current terms
-before sharing this repository or the data publicly.
+The data are from the IHME Global Burden of Disease Study 2023, downloaded by you from the
+GBD Results Tool (https://vizhub.healthdata.org/gbd-results/). The file is deliberately not
+included here: IHME's free licence is for non-commercial use by registered users and does not
+let us redistribute it. See `data/README.md` for exactly what to download, the licence
+and the citation. If you work for a commercial organisation, check with IHME before you start.

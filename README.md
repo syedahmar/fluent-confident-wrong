@@ -108,3 +108,17 @@ GBD Results Tool (https://vizhub.healthdata.org/gbd-results/). The file is delib
 included here: IHME's free licence is for non-commercial use by registered users and does not
 let us redistribute it. See `data/README.md` for exactly what to download, the licence
 and the citation. If you work for a commercial organisation, check with IHME before you start.
+
+## Licence
+
+This repository (code, documentation and teaching materials) is licensed under the
+**PolyForm Noncommercial License 1.0.0**. You may use, copy and adapt it for any noncommercial
+purpose, including personal study, research, and use by educational institutions, charities
+and public health organisations, provided you keep the licence terms and the notice in
+`NOTICE`. Commercial use, including teaching it as a paid course, needs a separate licence from
+the author. This is a source-available licence, not an open-source one. See `LICENSE` and
+`NOTICE`.
+
+The licence does not cover IHME data, which is not included and stays under IHME's own terms.
+The tool is for teaching: it is not a medical device and its output must not be used for
+clinical or policy decisions.

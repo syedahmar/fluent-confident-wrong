@@ -31,7 +31,7 @@ This code was built in Workshop 0 with Claude Code, then packaged for teaching.
 | `complete` | The finished tool. The facilitator's fallback, and the answer to compare with afterwards. |
 
 Switch with `git checkout complete` and back with `git checkout main`. You can also read
-the finished tool on GitHub: https://github.com/OWNER/REPO/tree/complete
+the finished tool on GitHub: https://github.com/syedahmar/fluent-confident-wrong/tree/complete
 
 ## Step 0: get the data
 

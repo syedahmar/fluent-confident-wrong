@@ -65,13 +65,20 @@ def test_instructions_are_built_from_the_data_it_is_given():
     assert not any(p in text for p in ["Placeville", "Testland", "Sampleton"])
 
 
-def test_form_dropdowns_come_from_the_data():
+def test_form_boxes_that_read_the_question_come_from_the_data():
+    """Gap 1: the boxes that read the question, with choices built from the data."""
     props = build_schema(SMALL)["properties"]
     p = props["parameters"]["properties"]
+    assert props["analysis"]["enum"] == ["trend", "compare", "percent_change", None]
     assert p["location"]["enum"] == ["A", "B", "C", None]
     assert p["locations"]["items"]["enum"] == ["A", "B", "C"]
     assert p["measure"]["enum"] == ["Deaths", "Prevalence", None]
     assert p["year"]["enum"] == [2000, 2001, 2002, 2003, 2004, 2005, None]
+
+
+def test_form_decision_boxes_are_fixed_choices():
+    """Gap 2: the decision boxes added to the same form."""
+    props = build_schema(SMALL)["properties"]
     assert props["action"]["enum"] == ["run_analysis", "refuse", "clarify"]
     assert props["refusal_reason"]["enum"] == [
         "forecast", "causal", "outside_data", "not_an_analysis", None]

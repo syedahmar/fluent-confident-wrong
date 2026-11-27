@@ -9,7 +9,8 @@ deliberate gaps, and the participant's job is to fill those gaps by directing yo
 
 **You may change only these:**
 
-1. `build_schema()` in `briefing/router.py`: the form the model fills in.
+1. `build_schema()` in `briefing/router.py`: the form the model fills in. Gap 1 builds the
+   boxes that read the question. Gap 2 adds the decision boxes to this same form.
 2. `build_instructions()` in `briefing/router.py`: the model's instructions.
 3. `INSTRUCTIONS` in `briefing/writer.py`: the writer's rules.
 

@@ -17,7 +17,7 @@ from briefing.formatting import display_table
 from briefing.llm import ask_text
 
 # WORKSHOP GAP 3: the writer's rules (its system prompt).
-# Write these from your SPEC.md (Part B). The checker (checker.py) will test every
+# Write these from your SPEC.md (Part C, questions 9 to 11). The checker (checker.py) will test every
 # briefing against strict rules, so your instructions should tell the model what
 # the checker expects: numbers copied exactly from the table, at most MAX_WORDS
 # words, the measure and unit, the uncertainty intervals, the notes, no causes,

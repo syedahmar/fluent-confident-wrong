@@ -52,15 +52,19 @@ def _nullable_enum(values):
 
 
 def build_schema(dataset):
-    """WORKSHOP GAP 1: the form the model fills in (a JSON schema).
+    """WORKSHOP GAP 1: the boxes that read the question (a JSON schema).
 
-    Write this from your SPEC.md (Part A). The form needs boxes for: action
-    (run_analysis, refuse or clarify), analysis (one of ANALYSES), parameters
-    (measure, metric, location, locations, start_year, end_year, year),
-    assumptions, refusal_reason, explanation, clarification_question and
-    clarification_options. Build the dropdowns (enums) from the data itself:
-    dataset["measure"], dataset["location"] and the years in dataset["year"],
-    so the model can only choose what is really there.
+    Write this from your SPEC.md (Part A, question 1). The form needs boxes for
+    the details that can be picked out of a question: analysis (one of
+    ANALYSES) and parameters (measure, metric, location, locations,
+    start_year, end_year, year). Build the dropdowns (enums) from the data
+    itself: dataset["measure"], dataset["location"] and the years in
+    dataset["year"], so the model can only choose what is really there.
+
+    Gap 2 adds the decision boxes to this same form (action, refusal_reason,
+    assumptions, explanation, clarification_question and
+    clarification_options): see SPEC.md Part B, question 2. The finished form
+    has all of them.
     """
     raise NotImplementedError("the router's form (build_schema in briefing/router.py)")
 
@@ -70,12 +74,13 @@ def build_schema(dataset):
 def build_instructions(dataset):
     """WORKSHOP GAP 2: the model's instructions for filling in the form.
 
-    Write this from your SPEC.md (Part A). Say what is in the data (and nothing
+    Write this from your SPEC.md (Part B, questions 3 to 8). Say what is in the data (and nothing
     else), what each approved analysis is for, the defaults the app applies,
     when to run an analysis, when to ask a clarifying question and when to
     refuse (and why), how to interpret place names (see _place_guidance below),
     and that the model never states or calculates numbers. List the real
-    measures, locations and years from `dataset`.
+    measures, locations and years from `dataset`. Also add the decision boxes
+    to the form in build_schema (SPEC.md Part B, question 2).
     """
     raise NotImplementedError("the router's instructions (build_instructions in briefing/router.py)")
 

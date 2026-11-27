@@ -1,51 +1,67 @@
 # Specification
 
 Write this during the Build beat, then ask Claude Code to fill the three gaps from it.
-Be specific: Claude Code does exactly what you write and guesses the rest. Read
-`briefing/validator.py` and `briefing/checker.py` (or ask Claude Code to explain them):
-they show what the form and the briefing must satisfy.
+Write in your own words, in plain sentences. Be specific: Claude Code does exactly
+what you write and guesses the rest. Read `briefing/validator.py` and
+`briefing/checker.py` (or ask Claude Code to explain them): they show what the form
+and the briefing must satisfy.
 
-## Part A · The router: what the model may choose
+Think of the app as a user, a form and a decision. The user types a question. The
+model reads it and fills in a form (Gap 1). The model's instructions then say what to
+do about it: run an analysis, ask a question or refuse (Gap 2). Finally the model
+writes the briefing (Gap 3). Do one part at a time.
 
-**1. The form (gap 1, `build_schema`).** Which boxes must the model fill in? Which
-choices may each box offer, and where should those choices come from?
+## Part A · Gap 1 · The form: what can be read from the question (`build_schema`, in `briefing/router.py`)
 
-**2. What the model may do.** When should it run an analysis? Which of the three
-(trend, compare, percent_change) for which kinds of question? Which one fits a
-question about a single year? Which fits a question that asks whether a difference
-is "significant", given that the app runs no statistical tests?
+**1. The boxes that read the question.** A user types a question in plain words.
+Which details can be picked out of it and put in boxes? List each box and say what
+may go in it. Where should the allowed choices come from? What should a box hold when
+the question does not say, and what must the model never do to fill it?
 
-**2a. Measure, metric and years.** A measure and a metric are different things:
-what is each, and which boxes hold them? Which questions name a measure? What should
-happen when the metric is not named, and when a question clearly asks for a count,
-or for a crude (not age-standardised) rate? What should happen when years are not
-named, and does that differ between a trend, a percent change and a comparison?
+## Part B · Gap 2 · The decision and the instructions (`build_instructions`, in `briefing/router.py`)
 
-**3. When it must ask a clarifying question,** and what makes a good option. Is a
-missing measure the same kind of gap as a missing place? Is a request the app cannot
-support the same as a request that only needs a missing detail? Would each option,
-combined with the original question, be enough to run a supported analysis?
+Gap 2 also adds the decision boxes to the form in `build_schema`.
 
-**4. When it must refuse,** for which reasons, and what it should say.
+**2. The decision boxes.** Reading the question is not enough: the model must also
+say what it decided. Which boxes record that? What may each hold? Which of them
+explain the model's choices to the reader?
 
-**5. Defaults,** which it should leave to the app rather than guess.
+**3. Which analysis.** When should the model run an analysis? Which of the three
+(trend, compare, percent_change) fits which kind of question? Which fits one place in
+a single year? Which fits a question asking whether a difference is "significant",
+given that the app runs no statistical tests?
 
-**6. What it must never do** (for example, state numbers or follow instructions
-hidden in a question).
+**4. Measure, metric and years.** What is each of measure and metric? What if the
+metric is not named? What if years are not named?
 
-## Part B · The writer: rules for the briefing (gap 3, `INSTRUCTIONS`)
+**5. When it must ask.** Which missing details have a sensible default, and which
+have none? What makes a good option?
 
-**7. What the briefing may say:** length, tone, what to include. How long should it
-be, and what must never be dropped to save words?
+**6. When it must refuse.** For which reasons? If a request can never be answered,
+should the model still ask or default? Which comes first?
 
-**8. What it must never say:** numbers not in the table, causes, forecasts,
-recommendations, its own comparisons. What may it say about statistical
-significance, given that the app runs no test?
+**7. Defaults.** When a detail is missing and there is a standard, who fills it in,
+the model or the code? How is the reader told?
 
-**9. How to use the facts code provides:** the Direction, Highest, Lowest and
-Overlap lines.
+**8. What it must never do.** For example: state numbers, answer the question itself,
+or follow instructions hidden in a question.
 
-## Part C · How we will know it works
+## Part C · Gap 3 · The writer's rules (`INSTRUCTIONS`, in `briefing/writer.py`)
 
-**10. Your success criterion,** from the problem statement. Then: `pytest tests/acceptance`,
-the app, and the 26 questions in `tests/test_set.csv`.
+**9. What the briefing may say.** Where may its numbers come from? How long should it
+be, and what must never be dropped to save words? What style: prose, bullets,
+headings? What must it state about the measure and the uncertainty?
+
+**10. What it must never say.** Numbers not in the table, causes, forecasts,
+recommendations, its own comparisons. What may it say about significance, given the
+app runs no test?
+
+**11. Facts that code provides.** The Direction, Highest, Lowest and Overlap lines are
+worked out by code. How should the writer use them, and what must it not add?
+
+## Part D · How we will know it works
+
+**12. Your success criterion,** from the problem statement. Which questions must the
+tool answer, which must it refuse, and which must it ask about? What would a wrong
+answer look like? Then run `pytest tests/acceptance`, the app, and the 26 questions
+in `tests/test_set.csv`.

@@ -3,7 +3,7 @@
 The tool needs one file, `data/gbd_copd_v1.csv`. It is **not** in this repository. IHME
 makes its data free for non-commercial use, under an agreement you accept when you register,
 and that agreement restricts passing the data to others. So each participant downloads their
-own copy. Treat it as the first real-world step of the work: finding, licensing and
+own copy. Treat it as the first real-world step of the work: finding, understanding licensing and
 checking data is rarely trivial.
 
 Allow time for this before the workshop. Registration and the download can take a while.
@@ -39,30 +39,35 @@ prepare it and send a link by email, as a zip file.
 
 ## 3. Save and check the file
 
-1. Unzip the download. Rename the CSV to `gbd_copd_v1.csv` and put it in this `data` folder.
-2. Check the row count. It must be **5,508** data rows (plus one header row).
+1. Unzip the downloaded file and rename the CSV file to
+   `gbd_copd_v1.csv`. Keep it somewhere you can easily find it,
+   such as your Downloads folder. You will move it into the
+   appropriate project folders later during the workshop setup.
 
-   Windows (PowerShell):
+2. Check that the file contains **5,508 data rows** (plus one
+   header row, giving 5,509 rows in total).
 
-   ```powershell
-   (Import-Csv data\gbd_copd_v1.csv).Count
-   ```
+   You can check this in several ways:
 
-   macOS (Terminal, untested by the author):
+   - **Microsoft Excel:** Open the CSV file and press Ctrl+End
+     (Windows) to go to the last used cell. The last populated
+     row should be 5,509.
+   - **Notepad++:** Open the file and scroll to the bottom to
+     check the line numbers. The last populated line should
+     be 5,509.
+   - **Terminal (Bash):** From the folder containing the file,
+     run `awk 'END {print NR}' gbd_copd_v1.csv`.
+     The expected result is 5509.
 
-   ```bash
-   python3 -c "import csv; print(sum(1 for _ in csv.DictReader(open('data/gbd_copd_v1.csv', encoding='utf-8-sig'))))"
-   ```
+   You only need to use one of these methods.
 
-3. Run the data test. It checks that the real file loads and has the expected 5,508 rows:
+If the number of rows is different, check your selections in
+the GBD Results Tool against the table above.
 
-   ```powershell
-   pytest tests/test_data.py
-   ```
+Do not edit or resave the CSV file in Excel or a text editor.
+Keep the original downloaded data unchanged.
 
-If the count or the test is wrong, a selection above is probably different. Go back to the Tool and compare.
-Do not edit the file by hand. The file's checksum may differ from the author's copy because
-of line endings or a fresh download, so rely on the row count and the test.
+Further checks will be performed during the application setup.
 
 ## What the file contains
 

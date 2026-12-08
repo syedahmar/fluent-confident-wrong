@@ -26,7 +26,7 @@ Allow time for this before the workshop. Registration and the download can take 
 | GBD estimate | Cause of death or injury (the Tool may call this "Cause") |
 | Measure | Deaths; DALYs (Disability-Adjusted Life Years); Prevalence |
 | Metric | Number; Rate |
-| Cause | Chronic obstructive pulmonary disease |
+| Cause | Chronic obstructive pulmonary disease (you will find it under non-communicable diseases/chronic respiratory diseases)|
 | Location | Australia, Canada, Denmark, England, France, Germany, Ireland, Italy, Japan, Netherlands, Northern Ireland, Norway, Scotland, Spain, Sweden, United Kingdom, United States of America, Wales (18) |
 | Age | All ages; Age-standardized |
 | Sex | Both |
@@ -49,17 +49,26 @@ prepare it and send a link by email, as a zip file.
 
    You can check this in several ways:
 
-   - **Microsoft Excel:** Open the CSV file and press Ctrl+End
-     (Windows) to go to the last used cell. The last populated
-     row should be 5,509.
-   - **Notepad++:** Open the file and scroll to the bottom to
-     check the line numbers. The last populated line should
-     be 5,509.
-   - **Terminal (Bash):** From the folder containing the file,
-     run `awk 'END {print NR}' gbd_copd_v1.csv`.
-     The expected result is 5509.
+   - **Microsoft Excel:** Open the CSV file and scroll to
+     the bottom. The last populated row should be 5,509.
 
-   You only need to use one of these methods.
+   - **Notepad++:** Open the CSV file and scroll to the
+     bottom. The last populated line should be 5,509.
+
+   - **Windows (PowerShell):** Right-click inside the folder
+     containing the CSV file and select "Open in Terminal".
+     Make sure the terminal is running PowerShell.
+     Type `(Import-Csv gbd_copd_v1.csv).Count` and press
+     Enter. The expected result is 5508.
+
+   - **macOS (Terminal):** Open Terminal in the folder
+     containing the CSV file. Type
+     `awk 'END {print NR}' gbd_copd_v1.csv` and press
+     Enter. The expected result is 5509.
+
+   You only need to use one of these methods. PowerShell
+   counts data rows only, whereas the other methods also
+   count the header row.
 
 If the number of rows is different, check your selections in
 the GBD Results Tool against the table above.

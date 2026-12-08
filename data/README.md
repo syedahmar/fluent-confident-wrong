@@ -26,7 +26,7 @@ Allow time for this before the workshop. Registration and the download can take 
 | GBD estimate | Cause of death or injury (the Tool may call this "Cause") |
 | Measure | Deaths; DALYs (Disability-Adjusted Life Years); Prevalence |
 | Metric | Number; Rate |
-| Cause | Chronic obstructive pulmonary disease (you will find it under non-communicable diseases/chronic respiratory diseases)|
+| Cause | Chronic obstructive pulmonary disease (you will find it under Non-communicable diseases/Chronic respiratory diseases)|
 | Location | Australia, Canada, Denmark, England, France, Germany, Ireland, Italy, Japan, Netherlands, Northern Ireland, Norway, Scotland, Spain, Sweden, United Kingdom, United States of America, Wales (18) |
 | Age | All ages; Age-standardized |
 | Sex | Both |
